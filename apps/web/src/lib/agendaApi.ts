@@ -47,6 +47,8 @@ export interface ExcecaoAgenda {
   dia: string;
   atende: boolean;
   motivo: string;
+  abrangencia?: "nacional" | "estadual" | "municipal";
+  municipio?: string | null;
   definidoPor: string | null;
 }
 
@@ -200,7 +202,12 @@ export const agendaApi = {
 
   /** Só as exceções cadastradas — feriado nacional é calculado, não listado. */
   excecoes: () => api.get<ExcecaoAgenda[]>("/admin/agenda/excecoes"),
-  salvarExcecao: (d: { dia: string; atende: boolean; motivo: string }) =>
-    api.put<ExcecaoAgenda[]>("/admin/agenda/excecoes", d),
-  removerExcecao: (dia: string) => api.delete<ExcecaoAgenda[]>(`/admin/agenda/excecoes/${dia}`),
+  salvarExcecao: (d: {
+    dia: string;
+    atende: boolean;
+    motivo: string;
+    abrangencia?: "nacional" | "estadual" | "municipal";
+    municipio?: string | null;
+  }) => api.put<ExcecaoAgenda[]>("/admin/agenda/excecoes", d),
+  removerExcecao: (idOuDia: string) => api.delete<ExcecaoAgenda[]>(`/admin/agenda/excecoes/${idOuDia}`),
 };

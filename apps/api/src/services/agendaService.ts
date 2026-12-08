@@ -7,12 +7,15 @@ import {
   HORA_INICIO_TURNO,
   mapSgpOsStatus,
   OS_STATUS_ABERTOS,
+  regiaoCasaComMunicipio,
   somarDias,
   TURNOS_AGENDA,
   turnoDaHora,
+  type AbrangenciaFeriado,
   type AgendaConfigDto,
   type BloqueioVaga,
   type ExcecaoAgendaDto,
+  type FeriadoAgendaDto,
   type OsStatus,
   type ResultadoStatusOs,
   type TurnoAgenda,
@@ -173,6 +176,78 @@ export function vagaDe(args: {
 /** Chave de uma janela nos mapas de ocupacao. */
 export const chaveJanela = (dia: string, turno: TurnoAgenda) => `${dia}|${turno}`;
 
+export type MapaExcecoes = Map<string, ExcecaoAgendaDto | ExcecaoAgendaDto[]>;
+
+/**
+ * Escolhe qual exceção vale para o dia naquela região:
+ * primeiro uma municipal que case com a região; senão a global (estadual/nacional).
+ */
+export function resolverExcecaoDoDia(
+  entrada: ExcecaoAgendaDto | ExcecaoAgendaDto[] | undefined,
+  regiao?: string | null,
+): ExcecaoAgendaDto | undefined {
+  const lista = Array.isArray(entrada) ? entrada : entrada ? [entrada] : [];
+  if (lista.length === 0) return undefined;
+  const municipal = lista.find(
+    (e) => e.abrangencia === "municipal" && regiaoCasaComMunicipio(regiao, e.municipio),
+  );
+  if (municipal) return municipal;
+  return lista.find((e) => e.abrangencia !== "municipal" && !(e.municipio?.trim()));
+}
+
+/**
+ * Lista os próximos feriados (calculados nacionais + exceções que fecham),
+ * respeitando overrides humanos (`atende: true`) sem exceção municipal específica.
+ */
+export function proximosFeriados(args: {
+  de: string;
+  dias?: number;
+  excecoes: MapaExcecoes;
+}): FeriadoAgendaDto[] {
+  const dias = args.dias ?? 14;
+  const out: FeriadoAgendaDto[] = [];
+  for (let i = 0; i <= dias; i++) {
+    const dia = somarDias(args.de, i);
+    const bruto = args.excecoes.get(dia);
+    const lista = Array.isArray(bruto) ? bruto : bruto ? [bruto] : [];
+    const liberadoGlobal = lista.some(
+      (e) => e.atende && e.abrangencia !== "municipal" && !(e.municipio?.trim()),
+    );
+    let temFechamentoGlobal = false;
+
+    for (const e of lista) {
+      if (e.atende) continue;
+      if (e.abrangencia === "municipal" && e.municipio?.trim()) {
+        out.push({
+          dia,
+          motivo: e.motivo,
+          abrangencia: "municipal",
+          municipio: e.municipio.trim(),
+        });
+      } else {
+        temFechamentoGlobal = true;
+        out.push({
+          dia,
+          motivo: e.motivo,
+          abrangencia: e.abrangencia === "nacional" ? "nacional" : "estadual",
+          municipio: null,
+        });
+      }
+    }
+
+    const nacional = feriadoNacional(dia);
+    if (nacional && !liberadoGlobal && !temFechamentoGlobal) {
+      out.push({
+        dia,
+        motivo: nacional,
+        abrangencia: "nacional",
+        municipio: null,
+      });
+    }
+  }
+  return out.sort((a, b) => a.dia.localeCompare(b.dia));
+}
+
 /**
  * A grade completa de um intervalo — a aba "Painel" da planilha, com bloqueio.
  */
@@ -181,10 +256,11 @@ export function montarGrade(args: {
   ate: string;
   config: AgendaConfigDto;
   ocupacoes: Map<string, Ocupacao>;
-  /** `AAAA-MM-DD` -> excecao. Ausente = so o calendario automatico vale. */
-  excecoes?: Map<string, ExcecaoAgendaDto>;
+  /** `AAAA-MM-DD` -> excecao(s). Ausente = so o calendario automatico vale. */
+  excecoes?: MapaExcecoes;
   /** `dia|turno` -> tecnicos escalados. Dia sem entrada = sem escala (vale a fixa). */
   escalados?: Map<string, number>;
+  regiao?: string | null;
   agora: Date;
 }): VagaTurno[] {
   const grade: VagaTurno[] = [];
@@ -194,6 +270,7 @@ export function montarGrade(args: {
       (soma, t) => soma + (args.ocupacoes.get(chaveJanela(dia, t))?.total ?? 0),
       0,
     );
+    const excecao = resolverExcecaoDoDia(args.excecoes?.get(dia), args.regiao);
     for (const turno of TURNOS_AGENDA) {
       grade.push(
         vagaDe({
@@ -202,7 +279,7 @@ export function montarGrade(args: {
           config: args.config,
           ocupacao: args.ocupacoes.get(chaveJanela(dia, turno)),
           ocupadasDia,
-          excecao: args.excecoes?.get(dia),
+          excecao,
           escalados: args.escalados?.get(chaveJanela(dia, turno)),
           agora: args.agora,
         }),
@@ -223,8 +300,9 @@ export function proximasVagas(args: {
   agora: Date;
   config: AgendaConfigDto;
   ocupacoes: Map<string, Ocupacao>;
-  excecoes?: Map<string, ExcecaoAgendaDto>;
+  excecoes?: MapaExcecoes;
   escalados?: Map<string, number>;
+  regiao?: string | null;
   quantas: number;
 }): VagaTurno[] {
   const inicio = diaBrDe(args.agora);
@@ -236,6 +314,7 @@ export function proximasVagas(args: {
     ocupacoes: args.ocupacoes,
     excecoes: args.excecoes,
     escalados: args.escalados,
+    regiao: args.regiao,
     agora: args.agora,
   })
     .filter((v) => v.bloqueio === null && v.livres > 0)
@@ -339,17 +418,26 @@ export async function ocupacoesEntre(
  * Uma consulta so pro periodo inteiro, como o mapa de ocupacoes: perguntar dia
  * a dia seriam 15 idas ao banco a cada vez que alguem abre a tela.
  */
-export async function excecoesEntre(de: string, ate: string): Promise<Map<string, ExcecaoAgendaDto>> {
+export async function excecoesEntre(de: string, ate: string): Promise<Map<string, ExcecaoAgendaDto[]>> {
   const linhas = await prisma.excecaoAgenda.findMany({
     where: { dia: { gte: dataDoDia(de), lte: dataDoDia(ate) } },
-    select: { dia: true, atende: true, motivo: true },
+    select: { id: true, dia: true, atende: true, motivo: true, abrangencia: true, municipio: true },
   });
-  return new Map(
-    linhas.map((l) => {
-      const dia = l.dia.toISOString().slice(0, 10);
-      return [dia, { dia, atende: l.atende, motivo: l.motivo }];
-    }),
-  );
+  const mapa = new Map<string, ExcecaoAgendaDto[]>();
+  for (const l of linhas) {
+    const dia = l.dia.toISOString().slice(0, 10);
+    const lista = mapa.get(dia) ?? [];
+    lista.push({
+      id: l.id,
+      dia,
+      atende: l.atende,
+      motivo: l.motivo,
+      abrangencia: (l.abrangencia as AbrangenciaFeriado) ?? "estadual",
+      municipio: l.municipio || null,
+    });
+    mapa.set(dia, lista);
+  }
+  return mapa;
 }
 
 /**
@@ -394,6 +482,7 @@ export async function grade(args: {
     ocupacoes,
     excecoes,
     escalados,
+    regiao: args.regiao,
     agora: args.agora ?? new Date(),
   });
 }
@@ -420,36 +509,77 @@ export async function proximasVagasDoBanco(args: {
     excecoesEntre(hoje, ate),
     config.vagasPorTecnico != null ? escaladosEntre(hoje, ate) : undefined,
   ]);
-  return proximasVagas({ agora, config, ocupacoes, excecoes, escalados, quantas: args.quantas });
+  return proximasVagas({
+    agora,
+    config,
+    ocupacoes,
+    excecoes,
+    escalados,
+    regiao: args.regiao,
+    quantas: args.quantas,
+  });
+}
+
+export async function proximosFeriadosDoBanco(dias = 14): Promise<FeriadoAgendaDto[]> {
+  const de = diaBrDe(new Date());
+  const ate = somarDias(de, dias);
+  const excecoes = await excecoesEntre(de, ate);
+  return proximosFeriados({ de, dias, excecoes });
 }
 
 /** As excecoes cadastradas a partir de hoje — a lista da tela do supervisor. */
 export async function listarExcecoes(deHoje = true) {
   return prisma.excecaoAgenda.findMany({
     where: deHoje ? { dia: { gte: dataDoDia(diaBrDe(new Date())) } } : {},
-    orderBy: { dia: "asc" },
-    select: { id: true, dia: true, atende: true, motivo: true, definidoPor: true },
+    orderBy: [{ dia: "asc" }, { municipio: "asc" }],
+    select: {
+      id: true,
+      dia: true,
+      atende: true,
+      motivo: true,
+      abrangencia: true,
+      municipio: true,
+      definidoPor: true,
+    },
   });
 }
 
 /**
- * Cadastra (ou corrige) a excecao de um dia.
+ * Cadastra (ou corrige) a excecao de um dia (e opcionalmente municipio).
  *
- * Upsert pela data, nao insert: recadastrar o mesmo dia ATUALIZA a regra. Duas
- * linhas pro mesmo dia poderiam discordar, e nada no sistema saberia qual delas
- * vale.
+ * Upsert pela chave composta `(dia, municipio)`, nao insert: recadastrar o
+ * mesmo dia/municipio ATUALIZA a regra.
  */
-export async function salvarExcecao(args: { dia: string; atende: boolean; motivo: string; definidoPor?: string | null }) {
-  const dados = { atende: args.atende, motivo: args.motivo, definidoPor: args.definidoPor ?? null };
+export async function salvarExcecao(args: {
+  dia: string;
+  atende: boolean;
+  motivo: string;
+  abrangencia?: AbrangenciaFeriado;
+  municipio?: string | null;
+  definidoPor?: string | null;
+}) {
+  const abrangencia: AbrangenciaFeriado = args.abrangencia ?? "estadual";
+  const municipio = abrangencia === "municipal" ? (args.municipio?.trim() ?? "") : "";
+  const dados = {
+    atende: args.atende,
+    motivo: args.motivo,
+    abrangencia,
+    municipio,
+    definidoPor: args.definidoPor ?? null,
+  };
   return prisma.excecaoAgenda.upsert({
-    where: { dia: dataDoDia(args.dia) },
+    where: { dia_municipio: { dia: dataDoDia(args.dia), municipio } },
     create: { dia: dataDoDia(args.dia), ...dados },
     update: dados,
   });
 }
 
-export async function removerExcecao(dia: string) {
-  await prisma.excecaoAgenda.deleteMany({ where: { dia: dataDoDia(dia) } });
+export async function removerExcecao(identificador: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(identificador)) {
+    await prisma.excecaoAgenda.deleteMany({ where: { dia: dataDoDia(identificador) } });
+    return;
+  }
+  await prisma.excecaoAgenda.deleteMany({ where: { id: identificador } });
 }
 
 export interface MarcarArgs {
@@ -655,7 +785,7 @@ export async function marcar(args: MarcarArgs) {
           (soma, t) => soma + (ocupacoes.get(chaveJanela(args.dia, t))?.total ?? 0),
           0,
         ),
-        excecao: excecoes.get(args.dia),
+        excecao: resolverExcecaoDoDia(excecoes.get(args.dia), args.regiao),
         escalados: escalados?.get(chaveJanela(args.dia, args.turno)),
         agora: new Date(),
       });

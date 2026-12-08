@@ -2433,13 +2433,18 @@ model Agendamento {
 model ExcecaoAgenda {
   id String @id @default(uuid())
 
-  /// DATE puro, e UNICO: cadastrar o mesmo dia de novo ATUALIZA a regra, em
-  /// vez de empilhar uma segunda que discordaria da primeira.
-  dia DateTime @unique @db.Date
+  /// DATE puro. Composto com `municipio`: varios municipios podem ter excecao no mesmo dia.
+  dia DateTime @db.Date
 
   /// false = nao atende (o caso comum). true = atende MESMO assim, e ganha de
   /// domingo e de feriado nacional — e o override humano, entao vence tudo.
   atende Boolean @default(false)
+
+  /// "nacional" | "estadual" | "municipal". Nacional/estadual fecham tudo; municipal fecha so o municipio.
+  abrangencia String @default("estadual")
+
+  /// Nome do municipio quando `abrangencia == "municipal"`; vazio para global.
+  municipio String @default("")
 
   /// Aparece na grade do supervisor. Um dia que some sem explicacao vira
   /// chamado interno perguntando por que.
@@ -2449,6 +2454,7 @@ model ExcecaoAgenda {
   criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
 
+  @@unique([dia, municipio])
   @@map("excecoes_agenda")
 }
 

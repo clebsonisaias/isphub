@@ -56,7 +56,10 @@ parceiroAgendaRouter.get(
       })
       .parse(req.query);
 
-    const vagas = await agenda.proximasVagasDoBanco({ regiao, quantas });
+    const [vagas, feriados] = await Promise.all([
+      agenda.proximasVagasDoBanco({ regiao, quantas }),
+      agenda.proximosFeriadosDoBanco(14),
+    ]);
 
     res.json({
       vagas: vagas.map((v) => ({
@@ -67,6 +70,20 @@ parceiroAgendaRouter.get(
         // "das 8h ao meio-dia" sem reimplementar essa regra.
         inicioEm: agenda.inicioDoTurno(v.dia, v.turno).toISOString(),
       })),
+      feriados,
+    });
+  }),
+);
+
+parceiroAgendaRouter.get(
+  "/feriados",
+  asyncHandler(async (req, res) => {
+    const { dias } = z
+      .object({ dias: z.coerce.number().int().min(0).max(60).default(14) })
+      .parse(req.query);
+
+    res.json({
+      feriados: await agenda.proximosFeriadosDoBanco(dias),
     });
   }),
 );

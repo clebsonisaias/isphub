@@ -355,6 +355,17 @@ adminAgendaRouter.put(
         dia: DIA,
         atende: z.boolean().default(false),
         motivo: z.string().trim().min(1).max(120),
+        abrangencia: z.enum(["nacional", "estadual", "municipal"]).default("estadual"),
+        municipio: z.string().trim().max(80).nullish(),
+      })
+      .superRefine((v, ctx) => {
+        if (v.abrangencia === "municipal" && !(v.municipio?.trim())) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["municipio"],
+            message: "Informe o município para feriado municipal.",
+          });
+        }
       })
       .parse(req.body);
     await agenda.salvarExcecao({ ...b, definidoPor: req.user!.email });
@@ -365,7 +376,8 @@ adminAgendaRouter.put(
 adminAgendaRouter.delete(
   "/excecoes/:dia",
   asyncHandler(async (req, res) => {
-    await agenda.removerExcecao(DIA.parse(req.params.dia));
+    const idOuDia = z.string().trim().min(1).parse(req.params.dia);
+    await agenda.removerExcecao(idOuDia);
     res.json(await agenda.listarExcecoes());
   }),
 );

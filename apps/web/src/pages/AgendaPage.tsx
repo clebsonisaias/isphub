@@ -1185,6 +1185,8 @@ function ExcecoesDoCalendario() {
   const [itens, setItens] = useState<ExcecaoAgenda[] | null>(null);
   const [dia, setDia] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [abrangencia, setAbrangencia] = useState<"municipal" | "estadual" | "nacional">("municipal");
+  const [municipio, setMunicipio] = useState("");
   const [atende, setAtende] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
@@ -1192,13 +1194,24 @@ function ExcecoesDoCalendario() {
     void agendaApi.excecoes().then(setItens).catch(() => setItens([]));
   }, []);
 
+  const faltaMunicipio = abrangencia === "municipal" && !municipio.trim();
+
   async function adicionar() {
-    if (!dia || !motivo.trim()) return;
+    if (!dia || !motivo.trim() || faltaMunicipio) return;
     setSalvando(true);
     try {
-      setItens(await agendaApi.salvarExcecao({ dia, atende, motivo: motivo.trim() }));
+      setItens(
+        await agendaApi.salvarExcecao({
+          dia,
+          atende,
+          motivo: motivo.trim(),
+          abrangencia,
+          municipio: abrangencia === "municipal" ? municipio.trim() : null,
+        }),
+      );
       setDia("");
       setMotivo("");
+      setMunicipio("");
       setAtende(false);
     } catch {
       toast({ variante: "erro", titulo: "Não foi possível salvar o dia." });
@@ -1212,8 +1225,8 @@ function ExcecoesDoCalendario() {
       <div>
         <h3 className="text-xs font-medium text-foreground">Dias que fogem da regra</h3>
         <p className="text-xs text-muted-foreground">
-          Feriado municipal que fecha, ou sábado de mutirão que abre. Os feriados nacionais já são calculados — não
-          precisa cadastrar.
+          Feriado municipal fecha só a cidade escolhida; estadual e nacional fecham todas. Os 13 feriados nacionais já são
+          calculados automaticamente.
         </p>
       </div>
 
@@ -1225,6 +1238,26 @@ function ExcecoesDoCalendario() {
           onChange={(e) => setDia(e.target.value)}
           className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
         />
+        <select
+          aria-label="Abrangência"
+          value={abrangencia}
+          onChange={(e) => setAbrangencia(e.target.value as "municipal" | "estadual" | "nacional")}
+          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+        >
+          <option value="municipal">Municipal (só uma cidade)</option>
+          <option value="estadual">Estadual (todas as cidades)</option>
+          <option value="nacional">Nacional (todas as cidades)</option>
+        </select>
+        {abrangencia === "municipal" && (
+          <input
+            aria-label="Município"
+            value={municipio}
+            onChange={(e) => setMunicipio(e.target.value)}
+            placeholder="Município (ex: Macaíba)"
+            className="w-44 rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+            onKeyDown={(e) => e.key === "Enter" && void adicionar()}
+          />
+        )}
         <input
           aria-label="Motivo"
           value={motivo}
@@ -1240,7 +1273,7 @@ function ExcecoesDoCalendario() {
         <button
           type="button"
           onClick={() => void adicionar()}
-          disabled={salvando || !dia || !motivo.trim()}
+          disabled={salvando || !dia || !motivo.trim() || faltaMunicipio}
           className="rounded-md border border-border px-3 py-1.5 text-sm disabled:opacity-50"
         >
           Adicionar
@@ -1249,35 +1282,46 @@ function ExcecoesDoCalendario() {
 
       {itens && itens.length > 0 && (
         <ul className="divide-y divide-border rounded-md border border-border">
-          {itens.map((e) => (
-            <li key={e.id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
-              {/*
-                Os dois casos precisam se distinguir de relance: um tira um dia
-                da agenda, o outro põe. Só o texto não separa numa lista longa.
-              */}
-              {e.atende ? (
-                <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
-              ) : (
-                <CalendarOff className="size-3.5 text-muted-foreground" aria-hidden />
-              )}
-              <span className="w-24 tabular-nums">{rotuloDia(e.dia)}</span>
-              <span className="flex-1 truncate">{e.motivo}</span>
-              <span className="text-muted-foreground">{e.atende ? "atende" : "fechado"}</span>
-              <button
-                type="button"
-                aria-label={`Remover ${e.motivo}`}
-                onClick={() =>
-                  void agendaApi
-                    .removerExcecao(e.dia)
-                    .then(setItens)
-                    .catch(() => toast({ variante: "erro", titulo: "Não foi possível remover." }))
-                }
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-              </button>
-            </li>
-          ))}
+          {itens.map((e) => {
+            const escopo =
+              e.abrangencia === "municipal" && e.municipio
+                ? `Municipal · ${e.municipio}`
+                : e.abrangencia === "nacional"
+                  ? "Nacional"
+                  : "Estadual";
+            return (
+              <li key={e.id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+                {/*
+                  Os dois casos precisam se distinguir de relance: um tira um dia
+                  da agenda, o outro põe. Só o texto não separa numa lista longa.
+                */}
+                {e.atende ? (
+                  <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+                ) : (
+                  <CalendarOff className="size-3.5 text-muted-foreground" aria-hidden />
+                )}
+                <span className="w-24 tabular-nums">{rotuloDia(e.dia)}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                  {escopo}
+                </span>
+                <span className="flex-1 truncate">{e.motivo}</span>
+                <span className="text-muted-foreground">{e.atende ? "atende" : "fechado"}</span>
+                <button
+                  type="button"
+                  aria-label={`Remover ${e.motivo}`}
+                  onClick={() =>
+                    void agendaApi
+                      .removerExcecao(e.id)
+                      .then(setItens)
+                      .catch(() => toast({ variante: "erro", titulo: "Não foi possível remover." }))
+                  }
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {itens?.length === 0 && (

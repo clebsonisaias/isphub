@@ -45,14 +45,14 @@ describe("feriadosNacionais", () => {
   it("os oito fixos aparecem em qualquer ano", () => {
     for (const ano of [2026, 2031, 2040]) {
       const f = feriadosNacionais(ano);
-      for (const md of ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "12-25"]) {
+      for (const md of ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"]) {
         expect(f.get(`${ano}-${md}`), `${ano}-${md}`).toBeTruthy();
       }
     }
   });
 
-  it("cada ano tem 12 feriados (8 fixos + 4 móveis)", () => {
-    expect(feriadosNacionais(2026).size).toBe(12);
+  it("cada ano tem 13 feriados (9 fixos + 4 móveis)", () => {
+    expect(feriadosNacionais(2026).size).toBe(13);
   });
 });
 

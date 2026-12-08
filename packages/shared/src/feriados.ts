@@ -18,6 +18,7 @@ const FIXOS: Record<string, string> = {
   "10-12": "Nossa Senhora Aparecida",
   "11-02": "Finados",
   "11-15": "Proclamação da República",
+  "11-20": "Dia da Consciência Negra",
   "12-25": "Natal",
 };
 
@@ -87,4 +88,25 @@ export function feriadoNacional(dia: string): string | null {
     porAno.set(ano, mapa);
   }
   return mapa.get(dia) ?? null;
+}
+
+/** Normaliza texto de cidade/região (sem acento, minúsculo, espaço simples). */
+export function normalizarMunicipioAgenda(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/** Confere se a região informada ("Campo da Mangueira, Macaíba") pertence ao município. */
+export function regiaoCasaComMunicipio(
+  regiao: string | null | undefined,
+  municipio: string | null | undefined,
+): boolean {
+  const m = normalizarMunicipioAgenda(municipio ?? "");
+  const r = normalizarMunicipioAgenda(regiao ?? "");
+  if (!m || !r) return false;
+  return ` ${r} `.includes(` ${m} `);
 }

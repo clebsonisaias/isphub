@@ -68,13 +68,28 @@ export interface AgendaConfigDto {
   vagasDomingo?: number | null;
 }
 
+/** Abrangência do feriado/exceção: nacional/estadual fecham tudo; municipal fecha só o município. */
+export type AbrangenciaFeriado = "nacional" | "estadual" | "municipal";
+
+/** Feriado resolvido (calculado ou exceção de calendário) pronto para consumo externo. */
+export interface FeriadoAgendaDto {
+  /** `AAAA-MM-DD`. */
+  dia: string;
+  motivo: string;
+  abrangencia: AbrangenciaFeriado;
+  municipio: string | null;
+}
+
 /** Um dia que foge da regra do calendario, como o servico o entrega. */
 export interface ExcecaoAgendaDto {
+  id?: string;
   /** `AAAA-MM-DD`. */
   dia: string;
   /** false = nao atende. true = atende mesmo assim (vence tudo). */
   atende: boolean;
   motivo: string;
+  abrangencia?: AbrangenciaFeriado;
+  municipio?: string | null;
 }
 
 /** Por que uma janela nao pode receber mais nada. `null` = pode. */

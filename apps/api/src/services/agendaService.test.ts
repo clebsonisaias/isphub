@@ -9,6 +9,7 @@ import {
   inicioDoTurno,
   montarGrade,
   proximasVagas,
+  proximosFeriados,
   resumirMarcacoes,
   somarDias,
   turnoBrDe,
@@ -372,6 +373,118 @@ describe("feriados e exceções de calendário", () => {
     expect(vagas.some((v) => v.dia === "2026-12-25")).toBe(false);
     // E os dias em volta continuam sendo oferecidos.
     expect(vagas.some((v) => v.dia === "2026-12-24")).toBe(true);
+  });
+
+  it("feriado municipal fecha apenas o municipio cadastrado e mantem Natal aberta", () => {
+    const excecoes = new Map<string, ExcecaoAgendaDto[]>([
+      [
+        "2026-12-08",
+        [
+          {
+            dia: "2026-12-08",
+            atende: false,
+            motivo: "Padroeira de Macaíba",
+            abrangencia: "municipal",
+            municipio: "Macaíba",
+          },
+        ],
+      ],
+    ]);
+    const agora = new Date("2026-12-08T10:00:00.000Z"); // 07:00 BRT
+    const macaiba = proximasVagas({
+      agora,
+      config: CONFIG,
+      ocupacoes: new Map(),
+      excecoes,
+      regiao: "Campo da Mangueira, Macaíba",
+      quantas: 4,
+    });
+    expect(macaiba.some((v) => v.dia === "2026-12-08")).toBe(false);
+    expect(macaiba[0]?.dia).toBe("2026-12-09");
+
+    const natal = proximasVagas({
+      agora,
+      config: CONFIG,
+      ocupacoes: new Map(),
+      excecoes,
+      regiao: "Natal_ZO",
+      quantas: 4,
+    });
+    expect(natal.some((v) => v.dia === "2026-12-08")).toBe(true);
+  });
+
+  it("feriado estadual fecha todas as cidades", () => {
+    const excecoes = new Map<string, ExcecaoAgendaDto[]>([
+      [
+        "2027-10-03",
+        [
+          {
+            dia: "2027-10-03",
+            atende: false,
+            motivo: "Mártires de Cunhaú e Uruaçu",
+            abrangencia: "estadual",
+            municipio: null,
+          },
+        ],
+      ],
+    ]);
+    const agora = new Date("2027-10-01T10:00:00.000Z");
+    const natal = proximasVagas({
+      agora,
+      config: { ...CONFIG, diasAtendidos: [0, 1, 2, 3, 4, 5, 6] },
+      ocupacoes: new Map(),
+      excecoes,
+      regiao: "Natal",
+      quantas: 10,
+    });
+    expect(natal.some((v) => v.dia === "2027-10-03")).toBe(false);
+  });
+
+  it("proximosFeriados lista nacionais calculados e municipais/estaduais sem repetir dia aberto", () => {
+    const excecoes = new Map<string, ExcecaoAgendaDto[]>([
+      [
+        "2026-12-08",
+        [
+          {
+            dia: "2026-12-08",
+            atende: false,
+            motivo: "Padroeira de Macaíba",
+            abrangencia: "municipal",
+            municipio: "Macaíba",
+          },
+        ],
+      ],
+      [
+        "2026-12-25",
+        [
+          {
+            dia: "2026-12-25",
+            atende: true,
+            motivo: "Plantão especial",
+            abrangencia: "nacional",
+            municipio: null,
+          },
+        ],
+      ],
+    ]);
+    const lista = proximosFeriados({ de: "2026-12-08", dias: 20, excecoes });
+    expect(lista).toEqual([
+      {
+        dia: "2026-12-08",
+        motivo: "Padroeira de Macaíba",
+        abrangencia: "municipal",
+        municipio: "Macaíba",
+      },
+    ]);
+
+    const natalSemPlantao = proximosFeriados({
+      de: "2026-12-24",
+      dias: 2,
+      excecoes: new Map(),
+    });
+    expect(natalSemPlantao).toEqual([
+      { dia: "2026-12-25", motivo: "Natal", abrangencia: "nacional", municipio: null },
+    ]);
   });
 });
 
