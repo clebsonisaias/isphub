@@ -736,6 +736,16 @@ function AtendaiConfigForm({ provedorId }: { provedorId: string }) {
     }
   }
 
+  async function alternarAvisos(ativa: boolean) {
+    try {
+      await atendaiConfigApi.definirAvisosEventos(provedorId, ativa);
+      carregar();
+      toast({ titulo: ativa ? "Avisos ao AtendAI ligados" : "Avisos ao AtendAI desligados", variante: "sucesso" });
+    } catch (err) {
+      toast({ titulo: "Não foi possível alterar os avisos", descricao: mensagem(err), variante: "erro" });
+    }
+  }
+
   async function ligar() {
     setLigando(true);
     try {
@@ -839,6 +849,21 @@ function AtendaiConfigForm({ provedorId }: { provedorId: string }) {
                   checked={config.ofertaAgendaAtiva}
                   disabled={!config.chaveEntradaPrefixo}
                   onCheckedChange={(v) => void alternarOferta(v)}
+                />
+              </div>
+              <div className="flex items-start justify-between gap-4 border-t border-border pt-4">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="avisos-eventos">Avisos de andamento ao AtendAI</Label>
+                  <p className="text-sm text-muted-foreground">
+                    O AtendAI fica sabendo, em até 1 minuto, quando o técnico sai, quando o atendimento começa, quando a OS
+                    é concluída ou cancelada e quando a visita é marcada, remarcada ou desmarcada por aqui. Só ligue depois
+                    que o AtendAI tiver a rota de avisos.
+                  </p>
+                </div>
+                <Switch
+                  id="avisos-eventos"
+                  checked={config.avisosEventosAtivo}
+                  onCheckedChange={(v) => void alternarAvisos(v)}
                 />
               </div>
             </>

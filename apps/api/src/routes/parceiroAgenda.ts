@@ -1,12 +1,14 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { TURNOS_AGENDA } from "@isphub/shared";
 import { asyncHandler, HttpError } from "../middleware/errorHandler.js";
 import { requireChaveParceiro } from "../middleware/chaveParceiro.js";
 import { prisma } from "../lib/prisma.js";
 import * as agenda from "../services/agendaService.js";
-import { montarOsStatus } from "../lib/osStatusParceiro.js";
+import { montarOsStatus, primeiroNome } from "../lib/osStatusParceiro.js";
+import { chaveTelefone, documentoValido, telefoneConfere } from "../lib/clienteParceiro.js";
 
 /**
  * A porta da AGENDA pra sistemas parceiros — hoje, o AtendAI do provedor.
@@ -199,14 +201,144 @@ parceiroAgendaRouter.get(
       },
     });
     if (!m || m.status !== "marcado") return res.json(null);
-    const dia = m.dia.toISOString().slice(0, 10);
-    res.json({
-      id: m.id,
+    const config = await agenda.lerConfig();
+    res.json(marcacaoParaParceiro(m, config.remarcacoesMaxCliente));
+  }),
+);
+
+/**
+ * A marcacao como o parceiro ve, junto com o que o CLIENTE ainda pode fazer com
+ * ela (`remarcacao`). Com isso o bot nao oferece uma data que vai ser recusada
+ * por regra do cliente: se `pode` e false, a saida e chamar um humano.
+ */
+function marcacaoParaParceiro(
+  m: { id: string; dia: Date; turno: (typeof TURNOS_AGENDA)[number]; confirmadoEm: Date | null; remarcacoesCliente: number },
+  maxRemarcacoes: number,
+) {
+  const dia = m.dia.toISOString().slice(0, 10);
+  return {
+    id: m.id,
+    dia,
+    turno: m.turno,
+    inicioEm: agenda.inicioDoTurno(dia, m.turno).toISOString(),
+    confirmada: m.confirmadoEm != null,
+    remarcacoesCliente: m.remarcacoesCliente,
+    remarcacao: agenda.regrasRemarcacaoCliente({
       dia,
-      turno: m.turno,
-      inicioEm: agenda.inicioDoTurno(dia, m.turno).toISOString(),
-      confirmada: m.confirmadoEm != null,
       remarcacoesCliente: m.remarcacoesCliente,
+      hoje: agenda.diaBrDe(new Date()),
+      max: maxRemarcacoes,
+    }),
+  };
+}
+
+/** Quanto tempo uma OS encerrada continua aparecendo na busca por cliente. */
+const DIAS_ENCERRADA_NA_BUSCA = 30;
+
+/**
+ * `GET /cliente?telefone=|documento=|contrato=` — as OS de um cliente.
+ *
+ * O cliente nao sabe o numero da OS; a conversa sabe o telefone dele. Devolve
+ * as abertas e as encerradas abertas nos ultimos 30 dias (pra responder "foi
+ * concluida ontem"), cada uma com o andamento e a marcacao, no mesmo formato de
+ * `/os/{id}` e `/marcacao/{id}`.
+ *
+ * Exige um criterio so, e devolve so primeiro nome: quem le isto e um bot
+ * falando com alguem que se identificou pelo telefone, nao um cadastro.
+ */
+parceiroAgendaRouter.get(
+  "/cliente",
+  asyncHandler(async (req, res) => {
+    const q = z
+      .object({
+        telefone: z.string().trim().min(1).optional(),
+        documento: z.string().trim().min(1).optional(),
+        contrato: z.string().trim().min(1).max(40).optional(),
+      })
+      .parse(req.query);
+    const criterios = [q.telefone, q.documento, q.contrato].filter(Boolean).length;
+    if (criterios !== 1) throw new HttpError(400, "Informe um criterio: telefone, documento ou contrato.");
+
+    const provedorId = req.provedorParceiroId!;
+    const desde = new Date(Date.now() - DIAS_ENCERRADA_NA_BUSCA * 86_400_000);
+    const recorte = Prisma.sql`"provedorId" = ${provedorId}
+      AND (status IN ('aberta','em_deslocamento','em_execucao','pendente') OR coalesce("dataCadastro", "criadoEm") >= ${desde})`;
+
+    let ids: string[];
+    let chave: string | null = null;
+    if (q.telefone) {
+      chave = chaveTelefone(q.telefone);
+      if (!chave) throw new HttpError(400, "Telefone invalido: mande com DDD.");
+      const linhas = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM ordens_servico
+        WHERE ${recorte} AND regexp_replace(coalesce(telefone, ''), '[^0-9]', '', 'g') LIKE ${"%" + chave + "%"}
+        LIMIT 50`;
+      ids = linhas.map((l) => l.id);
+    } else if (q.documento) {
+      const doc = documentoValido(q.documento);
+      if (!doc) throw new HttpError(400, "Documento invalido: CPF com 11 digitos ou CNPJ com 14.");
+      const linhas = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM ordens_servico
+        WHERE ${recorte} AND regexp_replace(coalesce("clienteDocumento", ''), '[^0-9]', '', 'g') = ${doc}
+        LIMIT 50`;
+      ids = linhas.map((l) => l.id);
+    } else {
+      const linhas = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM ordens_servico WHERE ${recorte} AND "contratoId" = ${q.contrato!} LIMIT 50`;
+      ids = linhas.map((l) => l.id);
+    }
+
+    const [oss, config] = await Promise.all([
+      prisma.ordemServico.findMany({
+        where: { id: { in: ids }, provedorId },
+        orderBy: [{ dataCadastro: { sort: "desc", nulls: "last" } }, { criadoEm: "desc" }],
+        select: {
+          sgpOsId: true,
+          protocolo: true,
+          status: true,
+          telefone: true,
+          clienteNome: true,
+          contratoId: true,
+          dataCadastro: true,
+          avaliacaoEm: true,
+          tipoOs: { select: { descricao: true } },
+          tecnicoSgpNome: true,
+          tecnico: { select: { nome: true } },
+          agendamento: {
+            select: {
+              id: true,
+              dia: true,
+              turno: true,
+              status: true,
+              ordemRota: true,
+              confirmadoEm: true,
+              remarcacoesCliente: true,
+            },
+          },
+        },
+      }),
+      agenda.lerConfig(),
+    ]);
+
+    res.json({
+      oss: oss
+        // Telefone: o LIKE acha candidatos; aqui confere numero por numero.
+        .filter((o) => !chave || telefoneConfere(o.telefone, chave))
+        .slice(0, 10)
+        .map((o) => ({
+          sgpOsId: o.sgpOsId,
+          protocolo: o.protocolo,
+          tipo: o.tipoOs?.descricao ?? null,
+          contrato: o.contratoId,
+          clientePrimeiroNome: primeiroNome(o.clienteNome),
+          abertaEm: o.dataCadastro?.toISOString() ?? null,
+          avaliada: o.avaliacaoEm != null,
+          ...montarOsStatus(o, agenda.inicioDoTurno),
+          marcacao:
+            o.agendamento?.status === "marcado"
+              ? marcacaoParaParceiro(o.agendamento, config.remarcacoesMaxCliente)
+              : null,
+        })),
     });
   }),
 );
@@ -227,13 +359,45 @@ parceiroAgendaRouter.get(
       where: { provedorId_sgpOsId: { provedorId: req.provedorParceiroId!, sgpOsId: req.params.sgpOsId } },
       select: {
         status: true,
+        avaliacaoEm: true,
         tecnicoSgpNome: true,
         tecnico: { select: { nome: true } },
         agendamento: { select: { dia: true, turno: true, status: true, ordemRota: true } },
       },
     });
     if (!os) throw new HttpError(404, "OS nao encontrada");
-    res.json(montarOsStatus(os, agenda.inicioDoTurno));
+    res.json({ ...montarOsStatus(os, agenda.inicioDoTurno), avaliada: os.avaliacaoEm != null });
+  }),
+);
+
+/**
+ * `POST /os/:sgpOsId/avaliacao` — a nota que o cliente deu ao atendimento.
+ *
+ * So de OS concluida: avaliar visita que nao aconteceu seria nota sobre nada.
+ * Avaliar de novo sobrescreve — o cliente que mudou de ideia na mesma conversa
+ * vale pela ultima resposta.
+ */
+parceiroAgendaRouter.post(
+  "/os/:sgpOsId/avaliacao",
+  asyncHandler(async (req, res) => {
+    const b = z
+      .object({
+        nota: z.coerce.number().int().min(1).max(5),
+        comentario: z.string().trim().max(1000).nullish(),
+      })
+      .parse(req.body);
+    const os = await prisma.ordemServico.findUnique({
+      where: { provedorId_sgpOsId: { provedorId: req.provedorParceiroId!, sgpOsId: req.params.sgpOsId } },
+      select: { id: true, status: true },
+    });
+    if (!os) throw new HttpError(404, "OS nao encontrada");
+    if (os.status !== "concluida") throw new HttpError(409, "So da para avaliar OS concluida.");
+    const avaliacaoEm = new Date();
+    await prisma.ordemServico.update({
+      where: { id: os.id },
+      data: { avaliacaoNota: b.nota, avaliacaoComentario: b.comentario || null, avaliacaoEm },
+    });
+    res.json({ nota: b.nota, comentario: b.comentario || null, avaliacaoEm });
   }),
 );
 

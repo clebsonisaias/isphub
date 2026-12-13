@@ -4,6 +4,7 @@ import type { ExcecaoAgendaDto } from "@isphub/shared";
 import {
   chaveJanela,
   podeClienteRemarcar,
+  regrasRemarcacaoCliente,
   diaBrDe,
   diaDaSemana,
   inicioDoTurno,
@@ -634,5 +635,26 @@ describe("domingo de manha (decisao de 23/10/2026)", () => {
 
   it("o teto do domingo nao vaza para os outros dias", () => {
     expect(vagaDe({ dia: QUARTA, turno: "tarde", config, agora: QUARTA_7H }).capacidade).toBe(20);
+  });
+});
+
+describe("regrasRemarcacaoCliente — o que o cliente ainda pode", () => {
+  it("pode até a véspera, e diz quantas restam", () => {
+    expect(regrasRemarcacaoCliente({ dia: "2026-09-11", remarcacoesCliente: 1, hoje: "2026-09-09", max: 2 })).toEqual({
+      pode: true,
+      restantes: 1,
+      ate: "2026-09-10",
+      motivo: null,
+    });
+  });
+
+  it("no dia da visita, não pode mais", () => {
+    const r = regrasRemarcacaoCliente({ dia: "2026-09-11", remarcacoesCliente: 0, hoje: "2026-09-11", max: 2 });
+    expect(r).toMatchObject({ pode: false, restantes: 2, motivo: "tarde_demais" });
+  });
+
+  it("teto batido", () => {
+    const r = regrasRemarcacaoCliente({ dia: "2026-09-11", remarcacoesCliente: 2, hoje: "2026-09-01", max: 2 });
+    expect(r).toMatchObject({ pode: false, restantes: 0, motivo: "max_remarcacoes" });
   });
 });

@@ -13,6 +13,7 @@ import { startAuditoriaVisitaScheduler } from "./jobs/auditoriaVisitaScheduler.j
 import { startManutencaoAlertaScheduler } from "./jobs/manutencaoAlertaScheduler.js";
 import { startAutoAgendaScheduler } from "./jobs/autoAgendaScheduler.js";
 import { startOfertaAgendaScheduler } from "./jobs/ofertaAgendaScheduler.js";
+import { startAvisoParceiroScheduler } from "./jobs/avisoParceiroScheduler.js";
 import { startPlanilhaScheduler } from "./jobs/planilhaScheduler.js";
 import { startTecnicosSgpScheduler } from "./jobs/tecnicosSgpScheduler.js";
 import { startRoboRoteirizacaoScheduler } from "./jobs/roboRoteirizacaoScheduler.js";
@@ -35,6 +36,7 @@ const server = app.listen(env.PORT, () => {
   startManutencaoAlertaScheduler();
   startAutoAgendaScheduler();
   startOfertaAgendaScheduler();
+  startAvisoParceiroScheduler();
   startPlanilhaScheduler();
   startTecnicosSgpScheduler();
   startRoboRoteirizacaoScheduler();

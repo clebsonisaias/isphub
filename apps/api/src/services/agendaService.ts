@@ -659,6 +659,32 @@ export function podeClienteRemarcar(args: {
 }
 
 /**
+ * O que o cliente AINDA pode fazer com a propria visita, dito antes de ele
+ * tentar. E a mesma regra de `podeClienteRemarcar`, so que como resposta e nao
+ * como recusa: o bot le isto e nem oferece uma data que vai voltar 409.
+ *
+ * `ate` e a vespera da visita: o ultimo dia em que o cliente remarca sozinho.
+ */
+export function regrasRemarcacaoCliente(args: {
+  dia: string;
+  remarcacoesCliente: number;
+  hoje: string;
+  max: number;
+}): { pode: boolean; restantes: number; ate: string; motivo: LimiteDoCliente["motivo"] | null } {
+  const recusa = podeClienteRemarcar({
+    atual: { dia: args.dia, remarcacoesCliente: args.remarcacoesCliente },
+    hoje: args.hoje,
+    max: args.max,
+  });
+  return {
+    pode: recusa == null,
+    restantes: Math.max(0, args.max - args.remarcacoesCliente),
+    ate: somarDias(args.dia, -1),
+    motivo: recusa?.motivo ?? null,
+  };
+}
+
+/**
  * Marca (ou remarca) uma OS. Recusa quando nao cabe.
  *
  * Serializado por (dia, turno) com advisory lock: sem ele, duas atendentes que
