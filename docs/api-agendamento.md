@@ -42,6 +42,84 @@ Quem chama não precisa reimplementar nada disso, só tratar o 409:
 | POST | `/marcacao/{sgpOsId}/confirmar` | cliente confirmou |
 | POST | `/marcacao/{sgpOsId}/remarcar` | cliente remarcou sozinho (conta no teto de 2) |
 | GET | `/visitas?dia=AAAA-MM-DD` | visitas do dia, para lembrete |
+| GET | `/feriados?dias=14` | feriados e dias sem atendimento dos próximos dias |
+| POST | `/os/aberta` | avisa que a OS acabou de ser aberta (só histórico) |
+| GET | `/cliente?telefone=` (ou `documento=`, `contrato=`) | as OS de um cliente, com andamento e marcação |
+| POST | `/os/{sgpOsId}/avaliacao` | nota de 1 a 5 do cliente, só de OS concluída |
+
+## Buscar pelo cliente
+
+O cliente quase nunca sabe o número da OS. Com o telefone da conversa:
+
+```bash
+curl -H "Authorization: Bearer isk_..." \
+  "https://api.isphub.net.br/api/parceiro/v1/agenda/cliente?telefone=5584999991234"
+```
+
+Mande um critério só. O telefone confere pelos últimos 8 dígitos, então tanto
+faz vir com 55, DDD, 9 da frente ou máscara. Voltam as OS abertas e as encerradas
+abertas nos últimos 30 dias (no máximo 10), cada uma com o andamento (igual a
+`GET /os/{id}`) e a marcação (igual a `GET /marcacao/{id}`). Do cliente e do
+técnico sai só o primeiro nome.
+
+## O que o cliente ainda pode remarcar
+
+`GET /marcacao/{id}` traz `remarcacao`:
+
+```json
+"remarcacao": { "pode": true, "restantes": 1, "ate": "2026-12-14", "motivo": null }
+```
+
+`ate` é a véspera da visita. Com `pode: false` (`motivo` `max_remarcacoes` ou
+`tarde_demais`), não ofereça outra data pelo autoatendimento: passe para um
+humano, que remarca por `POST /marcar` sem gastar o limite do cliente.
+
+## Avaliação
+
+```bash
+curl -X POST -H "Authorization: Bearer isk_..." -H "Content-Type: application/json" \
+  -d '{"nota":5,"comentario":"Técnico pontual"}' \
+  https://api.isphub.net.br/api/parceiro/v1/agenda/os/12345/avaliacao
+```
+
+Só de OS concluída (409 antes disso). Mandar de novo sobrescreve. `GET /os/{id}`
+traz `avaliada`, para não pedir a nota duas vezes.
+
+## Avisos de andamento (ISPhub → AtendAI)
+
+Ligados por provedor em **Provedores → (provedor) → AtendAI → Avisos de andamento
+ao AtendAI**. Em até 1 minuto depois do fato, o ISPhub chama no AtendAI:
+
+```
+POST {baseUrl}/api/externo/v1/isphub/evento
+Authorization: Bearer ak_...   (a mesma chave já cadastrada)
+```
+
+```json
+{
+  "id": "uuid do aviso (use para não processar duas vezes)",
+  "evento": "tecnico_a_caminho",
+  "sgpOsId": "12345",
+  "ocorridoEm": "2026-12-13T14:02:00.000Z",
+  "telefone": "5584999991234",
+  "tecnicoPrimeiroNome": "Carlos"
+}
+```
+
+| `evento` | Quando | Campos extras |
+|---|---|---|
+| `tecnico_a_caminho` | OS foi para "em deslocamento" | `telefone`, `tecnicoPrimeiroNome` |
+| `atendimento_iniciado` | OS foi para "em execução" | idem |
+| `os_concluida` | OS concluída | idem |
+| `os_cancelada` | OS cancelada | idem |
+| `visita_marcada` / `visita_remarcada` / `visita_desmarcada` | mudança na agenda feita **fora** do AtendAI (painel, SGP, planilha, link do cliente) | `dia`, `turno`, `diaAnterior`, `turnoAnterior`, `origem`, `protocolo`, `telefone` |
+
+O aviso é contexto para a conversa, não um pedido para mandar mensagem: o
+"técnico a caminho" já sai para o cliente pelo próprio ISPhub. Responda 2xx.
+Se o AtendAI responder 404 (rota ainda não existe), 401/403, 429 ou 5xx, o
+ISPhub para e tenta de novo no minuto seguinte, sem gastar tentativa. Outro 4xx
+conta como recusa daquele aviso (até 5 tentativas). Aviso com mais de 6 horas é
+descartado.
 
 ## Exemplo
 

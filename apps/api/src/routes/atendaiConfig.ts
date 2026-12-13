@@ -60,6 +60,7 @@ atendaiConfigRouter.get(
       chatLigadoEm: row.chatLigadoEm,
       canalClientes: row.canalClientesId ? { id: row.canalClientesId, nome: row.canalClientesNome ?? row.canalClientesId } : null,
       ofertaAgendaAtiva: row.ofertaAgendaAtiva,
+      avisosEventosAtivo: row.avisosEventosAtivo,
     });
   }),
 );
@@ -231,5 +232,17 @@ atendaiConfigRouter.put(
     if (!row) throw new HttpError(404, "Cadastre o AtendAI deste provedor antes de ligar o robô de agendamento.");
     await prisma.atendaiConfig.update({ where: { id: row.id }, data: { ofertaAgendaAtiva: ativa } });
     res.json({ ofertaAgendaAtiva: ativa });
+  }),
+);
+
+/** Liga/desliga os avisos de andamento (tecnico a caminho, OS concluida...) para o AtendAI. */
+atendaiConfigRouter.put(
+  "/avisos-eventos",
+  asyncHandler(async (req, res) => {
+    const { ativa } = z.object({ ativa: z.boolean() }).parse(req.body ?? {});
+    const row = await prisma.atendaiConfig.findUnique({ where: { provedorId: req.params.provedorId! }, select: { id: true } });
+    if (!row) throw new HttpError(404, "Cadastre o AtendAI deste provedor antes de ligar os avisos.");
+    await prisma.atendaiConfig.update({ where: { id: row.id }, data: { avisosEventosAtivo: ativa } });
+    res.json({ avisosEventosAtivo: ativa });
   }),
 );

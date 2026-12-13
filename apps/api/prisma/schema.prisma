@@ -82,6 +82,7 @@ model Provedor {
   agendamentos       Agendamento[]
   agendamentoEventos AgendamentoEvento[]
   ofertasAgenda      OfertaAgenda[]
+  avisosParceiro     AvisoParceiro[]
   preCadastros       PreCadastro[]
   /// Lancamentos em que este provedor e a CONTRAPARTE (quem deve a hub).
   /// Diferente de todas as relacoes acima: nao e particao multi-tenant.
@@ -142,6 +143,12 @@ model AtendaiConfig {
   /// datas livres por WhatsApp (via AtendAI) e o cliente escolhe. Por provedor,
   /// porque e o AtendAI DELE que fala com o cliente.
   ofertaAgendaAtiva Boolean @default(false)
+
+  /// Avisos de andamento para o AtendAI: tecnico a caminho, atendimento
+  /// iniciado, OS concluida/cancelada e visita marcada/remarcada/desmarcada por
+  /// fora do AtendAI. Desligado por padrao: o AtendAI precisa ter a rota
+  /// `POST /isphub/evento` antes (ver docs/api-agendamento.md).
+  avisosEventosAtivo Boolean @default(false)
 
   ativo        Boolean  @default(true)
   criadoEm     DateTime @default(now())
@@ -376,19 +383,19 @@ model OrdemServico {
 }
 
 model Usuario {
-  id                String    @id @default(uuid())
-  nome              String
-  email             String    @unique
-  senhaHash         String
-  role              UserRole
+  id                   String    @id @default(uuid())
+  nome                 String
+  email                String    @unique
+  senhaHash            String
+  role                 UserRole
   /// So para role=tecnico: "tecnico" (titular da OS) ou "auxiliar" (vai de
   /// apoio). Definido pelo admin na aba "Tecnicos do SGP"; nulo = nao definido.
-  funcaoCampo       String?
+  funcaoCampo          String?
   /// Preenchido apenas para role=provedor (escopa o acesso a um unico provedor).
-  provedorId        String?
-  provedor          Provedor? @relation(fields: [provedorId], references: [id], onDelete: SetNull)
-  ativo             Boolean   @default(true)
-  criadoEm          DateTime  @default(now())
+  provedorId           String?
+  provedor             Provedor? @relation(fields: [provedorId], references: [id], onDelete: SetNull)
+  ativo                Boolean   @default(true)
+  criadoEm             DateTime  @default(now())
   /// Versao da sessao. Vai dentro do JWT; `requireAuth` compara com o valor do
   /// banco e recusa o token se diferir. E o unico jeito de INVALIDAR um token
   /// ja emitido — sem isto, desativar o usuario, trocar a senha, rebaixar o
@@ -396,20 +403,20 @@ model Usuario {
   /// valendo (com o papel ANTIGO) por ate 8h em todas as rotas.
   /// Incrementa em: desativacao, troca de papel, troca de provedor e troca de
   /// senha. Ver services/authService.ts e routes/usuarios.ts.
-  tokenVersion      Int       @default(0)
+  tokenVersion         Int       @default(0)
   /// So GESTOR: provedores que ele enxerga. Vazio = todos (como sempre foi).
   /// Sem FK de proposito: apagar um provedor deixa um id orfao na lista, e o
   /// gestor continua limitado aos que sobraram — com FK em cascata a lista
   /// poderia esvaziar e virar "todos" em silencio.
-  provedoresPermitidos String[] @default([])
+  provedoresPermitidos String[]  @default([])
   /// So GESTOR: `{ [areaId]: "ver" | "editar" }` (areas em packages/shared/
   /// permissoes.ts). Null = acesso total (como sempre foi); area ausente =
   /// nenhum acesso.
-  permissoes        Json?
+  permissoes           Json?
   /// Presenca barata do chat: atualizado (com throttle de ~60s, ver
   /// middleware de presenca) a cada request autenticado. online = visto nos
   /// ultimos ~2min — nunca calculado no cliente.
-  ultimaAtividadeEm DateTime?
+  ultimaAtividadeEm    DateTime?
 
   /// Foto de perfil (bytes-in-postgres, mesmo padrao do anexo de chat —
   /// Mensagem.anexoDados). Null = sem foto, cliente cai pro circulo de iniciais.
@@ -2572,4 +2579,33 @@ model AgendamentoEvento {
 
   @@index([provedorId, sgpOsId, criadoEm])
   @@map("agendamento_eventos")
+}
+
+/// Fila de saida dos avisos de andamento para o AtendAI (`avisoParceiroService`).
+///
+/// Um job le os eventos que ja existem (`OsEvento`, `AgendamentoEvento`) e
+/// enfileira aqui, em vez de cada ponto que muda status chamar o AtendAI: sao
+/// cinco lugares que mudam status de OS, e esquecer um seria aviso que nunca sai.
+/// `chave` (o id do evento de origem) faz o mesmo evento nunca entrar duas vezes.
+model AvisoParceiro {
+  id         String    @id @default(uuid())
+  provedorId String
+  provedor   Provedor  @relation(fields: [provedorId], references: [id], onDelete: Cascade)
+  sgpOsId    String
+  /// `os:<OsEvento.id>` ou `ag:<AgendamentoEvento.id>`.
+  chave      String    @unique
+  /// tecnico_a_caminho | atendimento_iniciado | os_concluida | os_cancelada |
+  /// visita_marcada | visita_remarcada | visita_desmarcada
+  evento     String
+  payload    Json
+  /// Quando o evento aconteceu (nao quando foi enfileirado).
+  ocorridoEm DateTime
+  tentativas Int       @default(0)
+  enviadoEm  DateTime?
+  ultimoErro String?
+  criadoEm   DateTime  @default(now())
+
+  @@index([enviadoEm, criadoEm])
+  @@index([provedorId, sgpOsId])
+  @@map("avisos_parceiro")
 }

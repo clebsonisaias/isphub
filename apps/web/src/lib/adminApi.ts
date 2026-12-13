@@ -52,6 +52,8 @@ export interface AtendaiConfigPublic {
   canalClientes: { id: string; nome: string } | null;
   /** Robô de agendamento ligado: OS agendáveis recebem as datas por WhatsApp. */
   ofertaAgendaAtiva: boolean;
+  /** Avisos de andamento (técnico a caminho, OS concluída...) enviados ao AtendAI. */
+  avisosEventosAtivo: boolean;
 }
 
 export const atendaiConfigApi = {
@@ -80,6 +82,8 @@ export const atendaiConfigApi = {
     api.put<{ canalClientes: { id: string; nome: string } | null }>(`/provedores/${provedorId}/atendai/canal-clientes`, { canalId }),
   definirOfertaAgenda: (provedorId: string, ativa: boolean) =>
     api.put<{ ofertaAgendaAtiva: boolean }>(`/provedores/${provedorId}/atendai/oferta-agenda`, { ativa }),
+  definirAvisosEventos: (provedorId: string, ativa: boolean) =>
+    api.put<{ avisosEventosAtivo: boolean }>(`/provedores/${provedorId}/atendai/avisos-eventos`, { ativa }),
 };
 
 /** A chave da API de agendamento: só o que a tela pode ver. */
