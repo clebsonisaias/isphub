@@ -201,6 +201,21 @@ export function diaDaSemana(dia: string): number {
   return dataDoDia(dia).getUTCDay();
 }
 
+/**
+ * Primeiro dia em que o sabado passa a ter a tarde tambem (15 + 15, teto do
+ * dia de 30). Antes disso o sabado fechava ao meio-dia, como o domingo.
+ */
+export const SABADO_DIA_TODO_DESDE = "2026-12-16";
+
+/**
+ * O dia atende, mas so de manha: domingo sempre (plantao); sabado so antes de
+ * `SABADO_DIA_TODO_DESDE`. Fonte unica pro servidor e pras telas.
+ */
+export function soManha(dia: string): boolean {
+  const semana = diaDaSemana(dia);
+  return semana === 0 || (semana === 6 && dia < SABADO_DIA_TODO_DESDE);
+}
+
 const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 /**
