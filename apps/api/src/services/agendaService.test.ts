@@ -96,7 +96,17 @@ describe("vagaDe", () => {
     expect(tarde).toMatchObject({ livres: 0, bloqueio: "turno_nao_atendido" });
   });
 
-  it("sabado a tarde nunca sai nas proximas vagas, mesmo com tudo vazio", () => {
+  it("a partir de 16/12/2026 o sabado atende o dia todo", () => {
+    // 2026-12-19 e o primeiro sabado depois da mudanca.
+    expect(diaDaSemana("2026-12-19")).toBe(6);
+    const agora = new Date("2026-12-14T10:00:00Z");
+    const manha = vagaDe({ dia: "2026-12-19", turno: "manha", config: CONFIG, agora });
+    const tarde = vagaDe({ dia: "2026-12-19", turno: "tarde", config: CONFIG, agora });
+    expect(manha).toMatchObject({ bloqueio: null, livres: 20 });
+    expect(tarde).toMatchObject({ bloqueio: null, livres: 20 });
+  });
+
+  it("antes de 16/12/2026 o sabado a tarde nunca sai nas proximas vagas, mesmo com tudo vazio", () => {
     const vagas = proximasVagas({ config: CONFIG, agora: QUARTA_7H, ocupacoes: new Map(), quantas: 30 });
     expect(vagas.some((v) => diaDaSemana(v.dia) === 6 && v.turno === "tarde")).toBe(false);
     expect(vagas.some((v) => diaDaSemana(v.dia) === 6 && v.turno === "manha")).toBe(true);

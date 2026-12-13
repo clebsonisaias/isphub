@@ -182,8 +182,9 @@ test("supervisor marca a visita pelo detalhe da OS, e ela aparece no card e na g
   // O diálogo da agenda lista dia × turno; a célula livre é um botão.
   const agenda = page.getByRole("dialog").filter({ hasText: /Marcar visita|Remarcar visita/ }).last();
   await expect(agenda).toBeVisible();
-  // Sábado à tarde NUNCA é oferecido — a regra chega até a tela.
-  await expect(agenda.getByRole("button", { name: /^sáb .*Tarde: Só manhã/ }).first()).toBeDisabled();
+  // Domingo à tarde NUNCA é oferecido — a regra chega até a tela (o sábado
+  // passou a ter a tarde em 16/12/2026).
+  await expect(agenda.getByRole("button", { name: /^dom .*Tarde: Só manhã/ }).first()).toBeDisabled();
 
   const celula = agenda.getByRole("button", { name: new RegExp(`${alvo.turno === "manha" ? "Manhã" : "Tarde"}: \\d+ livre`) }).first();
   const nomeCelula = (await celula.getAttribute("aria-label"))!;

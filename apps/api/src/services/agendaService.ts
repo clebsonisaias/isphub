@@ -8,6 +8,7 @@ import {
   mapSgpOsStatus,
   OS_STATUS_ABERTOS,
   regiaoCasaComMunicipio,
+  soManha,
   somarDias,
   TURNOS_AGENDA,
   turnoDaHora,
@@ -120,12 +121,11 @@ export function vagaDe(args: {
     motivoBloqueio = feriado;
   } else if (!liberadoNaMao && !config.diasAtendidos.includes(diaDaSemana(dia))) {
     bloqueio = "dia_nao_atendido";
-  } else if (!liberadoNaMao && turno === "tarde" && [0, 6].includes(diaDaSemana(dia))) {
-    // Sabado e domingo so tem a saida da manha: a equipe fecha ao meio-dia.
+  } else if (!liberadoNaMao && turno === "tarde" && soManha(dia)) {
+    // Domingo so tem a saida da manha; sabado tambem, ate SABADO_DIA_TODO_DESDE
+    // (a partir de 16/12/2026 o sabado atende o dia todo).
     // Fica atras de `liberadoNaMao` pelo mesmo motivo dos outros: um mutirao
     // cadastrado com `atende: true` abre a tarde tambem.
-    // ponytail: regra fixa (sabado em 07/10/2026, domingo em 23/10/2026). Se a
-    // tarde do fim de semana passar a variar, vira `diasSoManha Int[]` na AgendaConfig.
     bloqueio = "turno_nao_atendido";
   } else if (pelaEscala && capacidade === 0) {
     // A escala do dia existe e ninguem esta neste turno: nao e "lotado", e
@@ -865,7 +865,7 @@ export function motivoRecusa(bloqueio: BloqueioVaga): string {
     case "dia_nao_atendido":
       return "Nao ha atendimento neste dia da semana.";
     case "turno_nao_atendido":
-      return "Sabado e domingo so tem atendimento de manha — escolha a manha ou outro dia.";
+      return "Este dia so tem atendimento de manha — escolha a manha ou outro dia.";
     case "sem_equipe":
       return "Ninguem escalado neste turno — escale alguem ou escolha outro dia.";
     case "feriado":
