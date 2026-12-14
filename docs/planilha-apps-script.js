@@ -18,11 +18,14 @@
  * Configurações (em Propriedades do script):
  *   FILE_ID     1S4xjdOFJb3xeb3SVgyCbvSO9DlF17huA
  *   ISPHUB_URL  https://api.isphub.net.br/api/planilha/receber
- *   TOKEN       b5f3bdcd050371f8aaf1de1fb8d0f761177320226e91f222ea9175766d7f4f97
+ *   TOKEN       opcional: sem ele o script usa a identidade Google da conta
+ *               (o e-mail tem de estar em PLANILHA_SYNC_EMAILS no servidor)
  *
  *   ESCREVER_NA_PLANILHA  "nao" desliga só a escrita ISPhub -> planilha
  *
- * A conta do script precisa poder EDITAR o .xlsx (não só ver).
+ * A conta do script precisa poder EDITAR o .xlsx (não só ver). O manifesto
+ * (appsscript.json) fica em docs/planilha-appsscript.json: os escopos de Drive
+ * com escrita e de Planilhas são necessários.
  *
  * Para ativar/atualizar:
  *   Selecione a função `instalar` e clique em Executar (vai pedir autorização
@@ -37,7 +40,6 @@ const PROP = PropertiesService.getScriptProperties();
 const CONFIG_PADRAO = {
   FILE_ID: '1S4xjdOFJb3xeb3SVgyCbvSO9DlF17huA',
   ISPHUB_URL: 'https://api.isphub.net.br/api/planilha/receber',
-  TOKEN: 'b5f3bdcd050371f8aaf1de1fb8d0f761177320226e91f222ea9175766d7f4f97',
 };
 
 function obterProp(chave) {
@@ -55,10 +57,18 @@ function rodar() {
   enviar(forcarEnvio);
 }
 
+/**
+ * TOKEN nas Propriedades do script = usa o segredo; sem ele, a identidade Google
+ * da conta (o e-mail tem de estar em PLANILHA_SYNC_EMAILS no servidor).
+ */
+function autorizacao() {
+  const token = PROP.getProperty('TOKEN');
+  return 'Bearer ' + (token || ScriptApp.getIdentityToken());
+}
+
 function enviar(forcar) {
   const fileId = obterProp('FILE_ID');
   const url = obterProp('ISPHUB_URL');
-  const token = obterProp('TOKEN');
 
   const arquivo = DriveApp.getFileById(fileId);
   const versao = String(arquivo.getLastUpdated().getTime());
@@ -81,8 +91,7 @@ function enviar(forcar) {
     bytes = arquivo.getBlob().getBytes();
   }
 
-  // Usa o TOKEN fixo do servidor ou a identidade Google da conta
-  const authHeader = token ? ('Bearer ' + token) : ('Bearer ' + ScriptApp.getIdentityToken());
+  const authHeader = autorizacao();
 
   const r = UrlFetchApp.fetch(url, {
     method: 'post',
@@ -148,7 +157,7 @@ function escreverNaPlanilha() {
 
   const url = obterProp('ISPHUB_URL').replace(/\/receber\/?$/, '/pendencias');
   const r = UrlFetchApp.fetch(url, {
-    headers: { Authorization: 'Bearer ' + obterProp('TOKEN') },
+    headers: { Authorization: autorizacao() },
     muteHttpExceptions: true,
   });
   if (r.getResponseCode() !== 200) {
@@ -223,7 +232,7 @@ function escreverNaPlanilha() {
 
 function normalizar(v) {
   return String(v == null ? '' : v)
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[º°]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
