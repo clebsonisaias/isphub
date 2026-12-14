@@ -2,7 +2,7 @@
  * Robô da planilha de agendamento <-> ISPhub (Google Apps Script).
  *
  * Roda 24/7 nos servidores do Google com a conta de quem edita a planilha.
- * A cada 10 min (função `rodar`):
+ * A cada 1 min (função `rodar`):
  *   1. TEMPORÁRIO, até sair da planilha: pergunta ao ISPhub
  *      (GET /api/planilha/pendencias) o que foi marcado, remarcado ou desmarcado
  *      no ISPhub (painel, AtendAI, cliente, SGP, parceiro) e ainda não está na
@@ -120,9 +120,9 @@ function enviar(forcar) {
 
 function instalar() {
   desinstalar();
-  // Acionador a cada 10 minutos
-  ScriptApp.newTrigger('rodar').timeBased().everyMinutes(10).create();
-  console.log('Acionador de 10 em 10 minutos criado com sucesso.');
+  // Acionador a cada 1 minuto (o menor que o Google permite): a marcação feita no ISPhub cai na planilha em 1–2 min
+  ScriptApp.newTrigger('rodar').timeBased().everyMinutes(1).create();
+  console.log('Acionador de 1 em 1 minuto criado com sucesso.');
   rodar();
 }
 
