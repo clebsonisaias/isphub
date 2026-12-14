@@ -8,6 +8,7 @@ import {
   diaDaSemana,
   inicioDoTurno,
   montarGrade,
+  motivoRecusa,
   proximasVagas,
   proximosFeriados,
   resumirMarcacoes,
@@ -86,30 +87,20 @@ describe("vagaDe", () => {
     expect(v.bloqueio).toBe("dia_nao_atendido");
   });
 
-  it("sabado: a manha oferece a capacidade inteira, a tarde nao existe", () => {
+  it("sabado atende o dia todo: manha e tarde com a capacidade inteira", () => {
     // 2026-09-12 e sabado.
     expect(diaDaSemana("2026-09-12")).toBe(6);
     const manha = vagaDe({ dia: "2026-09-12", turno: "manha", config: CONFIG, agora: QUARTA_7H });
-    expect(manha).toMatchObject({ livres: 20, bloqueio: null });
-
     const tarde = vagaDe({ dia: "2026-09-12", turno: "tarde", config: CONFIG, agora: QUARTA_7H });
-    expect(tarde).toMatchObject({ livres: 0, bloqueio: "turno_nao_atendido" });
+    expect(manha).toMatchObject({ livres: 20, bloqueio: null });
+    expect(tarde).toMatchObject({ livres: 20, bloqueio: null });
   });
 
-  it("a partir de 16/12/2026 o sabado atende o dia todo", () => {
-    // 2026-12-19 e o primeiro sabado depois da mudanca.
-    expect(diaDaSemana("2026-12-19")).toBe(6);
-    const agora = new Date("2026-12-14T10:00:00Z");
-    const manha = vagaDe({ dia: "2026-12-19", turno: "manha", config: CONFIG, agora });
-    const tarde = vagaDe({ dia: "2026-12-19", turno: "tarde", config: CONFIG, agora });
-    expect(manha).toMatchObject({ bloqueio: null, livres: 20 });
-    expect(tarde).toMatchObject({ bloqueio: null, livres: 20 });
-  });
-
-  it("antes de 16/12/2026 o sabado a tarde nunca sai nas proximas vagas, mesmo com tudo vazio", () => {
+  it("as proximas vagas trazem a tarde de sabado e nunca o domingo", () => {
     const vagas = proximasVagas({ config: CONFIG, agora: QUARTA_7H, ocupacoes: new Map(), quantas: 30 });
-    expect(vagas.some((v) => diaDaSemana(v.dia) === 6 && v.turno === "tarde")).toBe(false);
+    expect(vagas.some((v) => diaDaSemana(v.dia) === 6 && v.turno === "tarde")).toBe(true);
     expect(vagas.some((v) => diaDaSemana(v.dia) === 6 && v.turno === "manha")).toBe(true);
+    expect(vagas.some((v) => diaDaSemana(v.dia) === 0)).toBe(false);
   });
 
   it("dia nao atendido ganha do lotado — a recusa tem que explicar a causa certa", () => {
@@ -159,11 +150,11 @@ describe("proximasVagas — o que o cliente chega a ouvir", () => {
     const vagas = proximasVagas({ agora: QUARTA_7H, config: CONFIG, ocupacoes, quantas: 3 });
 
     // 10/09 manha caiu por antecedencia; 10/09 tarde vale; 11/09 lotou os dois;
-    // 12/09 (sabado) so tem a manha. 13/09 e domingo e nao entra; 14/09 assume.
+    // 12/09 (sabado) tem os dois turnos. 13/09 e domingo e nunca entra.
     expect(vagas.map((v) => `${v.dia} ${v.turno}`)).toEqual([
       "2026-09-10 tarde",
       "2026-09-12 manha",
-      "2026-09-14 manha",
+      "2026-09-12 tarde",
     ]);
   });
 
@@ -620,29 +611,26 @@ describe("planejarRedistribuicao — quem assume as paradas de quem faltou", () 
   });
 });
 
-describe("domingo de manha (decisao de 23/10/2026)", () => {
-  // 2026-09-13 e domingo; com o domingo em `diasAtendidos`.
+describe("domingo nunca tem visita (decisao de 13/12/2026)", () => {
+  // 2026-09-13 e domingo. Mesmo com "dom" marcado na config (o padrao antigo
+  // do banco), o domingo fica fechado nos dois turnos.
   const DOMINGO = "2026-09-13";
-  const config = { ...CONFIG, diasAtendidos: [0, 1, 2, 3, 4, 5, 6], vagasDomingo: 4 };
+  const config = { ...CONFIG, diasAtendidos: [0, 1, 2, 3, 4, 5, 6] };
 
-  it("a manha abre com o teto proprio do domingo (4), nao o do turno (20)", () => {
-    const v = vagaDe({ dia: DOMINGO, turno: "manha", config, agora: QUARTA_7H });
-    expect(v).toMatchObject({ bloqueio: null, capacidade: 4, livres: 4 });
+  it("a manha de domingo e recusada mesmo com o 0 em diasAtendidos", () => {
+    expect(vagaDe({ dia: DOMINGO, turno: "manha", config, agora: QUARTA_7H })).toMatchObject({ bloqueio: "dia_nao_atendido", livres: 0 });
   });
 
-  it("a 5a visita do domingo e recusada por lotacao", () => {
-    expect(vagaDe({ dia: DOMINGO, turno: "manha", config, ocupacao: ocupada(4), agora: QUARTA_7H })).toMatchObject({ bloqueio: "lotado", livres: 0 });
+  it("a tarde de domingo tambem", () => {
+    expect(vagaDe({ dia: DOMINGO, turno: "tarde", config, agora: QUARTA_7H })).toMatchObject({ bloqueio: "dia_nao_atendido", livres: 0 });
   });
 
-  it("a tarde de domingo nao existe, igual a do sabado", () => {
-    expect(vagaDe({ dia: DOMINGO, turno: "tarde", config, agora: QUARTA_7H })).toMatchObject({ bloqueio: "turno_nao_atendido" });
+  it("as proximas vagas pulam o domingo", () => {
+    const vagas = proximasVagas({ config, agora: QUARTA_7H, ocupacoes: new Map(), quantas: 30 });
+    expect(vagas.some((v) => diaDaSemana(v.dia) === 0)).toBe(false);
   });
 
-  it("sem vagasDomingo, o domingo usa o teto normal do turno", () => {
-    expect(vagaDe({ dia: DOMINGO, turno: "manha", config: { ...config, vagasDomingo: null }, agora: QUARTA_7H }).capacidade).toBe(20);
-  });
-
-  it("o teto do domingo nao vaza para os outros dias", () => {
-    expect(vagaDe({ dia: QUARTA, turno: "tarde", config, agora: QUARTA_7H }).capacidade).toBe(20);
+  it("a recusa explica que o dia nao atende", () => {
+    expect(motivoRecusa("dia_nao_atendido")).toBe("Nao ha atendimento neste dia da semana.");
   });
 });

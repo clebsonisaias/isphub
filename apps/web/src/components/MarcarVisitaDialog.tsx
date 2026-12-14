@@ -27,8 +27,6 @@ function motivoCurto(v: VagaTurno): string {
       return v.motivoBloqueio ?? "Feriado";
     case "dia_nao_atendido":
       return "Sem atendimento";
-    case "turno_nao_atendido":
-      return "Só manhã";
     case "sem_equipe":
       return "Sem equipe";
     case "antecedencia":
@@ -108,8 +106,8 @@ export function MarcarVisitaDialog({
       toast({ titulo: atual ? "Visita remarcada" : "Visita marcada", descricao: rotuloVisita(dia, turno), variante: "sucesso" });
       onMarcado(dia, turno, id);
     } catch (e) {
-      // 409 ja vem com o motivo certo do servidor ("Turno lotado", "Sabado so
-      // tem atendimento de manha"); recarrega a grade porque alguem passou na frente.
+      // 409 ja vem com o motivo certo do servidor ("Turno lotado", "Nao ha
+      // atendimento neste dia da semana"); recarrega a grade porque alguem passou na frente.
       toast({ titulo: "Não deu para marcar", descricao: mensagem(e), variante: "erro" });
       agendaApi.grade({ de: diaISO(new Date()), regiao }).then(setGrade).catch(() => {});
     } finally {

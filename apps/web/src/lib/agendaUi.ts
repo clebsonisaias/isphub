@@ -8,7 +8,6 @@ export function tomDaVaga(v: VagaTurno) {
   // Feriado é neutro, não vermelho: nada deu errado, o dia só não existe.
   if (v.bloqueio === "feriado") return "bg-muted/40 text-muted-foreground";
   if (v.bloqueio === "dia_nao_atendido") return "bg-muted/40 text-muted-foreground";
-  if (v.bloqueio === "turno_nao_atendido") return "bg-muted/40 text-muted-foreground";
   if (v.bloqueio === "antecedencia") return "bg-muted/40 text-muted-foreground";
   // Sem equipe e acionavel (escalar alguem abre a vaga): ambar, nao vermelho.
   if (v.bloqueio === "sem_equipe") return "bg-amber-500/15 text-amber-700 dark:text-amber-400";
@@ -33,8 +32,6 @@ export function textoBloqueio(v: VagaTurno) {
       return v.motivoBloqueio ?? "Feriado";
     case "dia_nao_atendido":
       return "Sem atendimento";
-    case "turno_nao_atendido":
-      return "Só manhã";
     case "sem_equipe":
       return "Sem equipe escalada";
     case "antecedencia":
@@ -46,5 +43,5 @@ export function textoBloqueio(v: VagaTurno) {
 
 /** Bloqueio de CALENDÁRIO: o turno não existe, então não há rota pra abrir. */
 export function fechadoNoCalendario(v: VagaTurno) {
-  return v.bloqueio === "feriado" || v.bloqueio === "dia_nao_atendido" || v.bloqueio === "turno_nao_atendido";
+  return v.bloqueio === "feriado" || v.bloqueio === "dia_nao_atendido";
 }

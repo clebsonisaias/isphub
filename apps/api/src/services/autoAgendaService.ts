@@ -110,7 +110,7 @@ export async function proporAgendaDoBanco(agora = new Date()): Promise<Resultado
   ]);
 
   // O que cada dia comporta: `vagasDia`, ou a soma dos turnos que atendem.
-  const ATENDE = (b: string | null) => !["feriado", "dia_nao_atendido", "turno_nao_atendido", "sem_equipe"].includes(b ?? "");
+  const ATENDE = (b: string | null) => !["feriado", "dia_nao_atendido", "sem_equipe"].includes(b ?? "");
   const tetoDoDia = new Map<string, number>();
   for (const v of gradeCompleta) if (ATENDE(v.bloqueio)) tetoDoDia.set(v.dia, (tetoDoDia.get(v.dia) ?? 0) + v.capacidade);
   const teto = (dia: string) => Math.min(config.vagasDia ?? Infinity, tetoDoDia.get(dia) ?? 0);

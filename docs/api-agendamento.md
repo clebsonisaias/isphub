@@ -24,8 +24,9 @@ Quem chama não precisa reimplementar nada disso, só tratar o 409:
 | Regra | Como aparece |
 |---|---|
 | 15 visitas por turno (manhã 8h–12h, tarde 13h–17h), 30 por dia | janela some de `GET /vagas`; `POST /marcar` responde 409 "Turno lotado" |
-| Sábado só de manhã | tarde de sábado nunca é oferecida; 409 "Sabado so tem atendimento de manha" |
-| Domingo e feriados nacionais | não oferecidos; 409 "Nao ha atendimento neste dia" |
+| Segunda a sábado, o dia todo | sábado tem manhã e tarde, como os dias úteis |
+| Domingo nunca tem visita | não oferecido em nenhum turno; 409 "Nao ha atendimento neste dia da semana" |
+| Feriados nacionais | não oferecidos; 409 "Nao ha atendimento neste dia (feriado)" |
 | Feriados municipais e mutirões | cadastrados pelo supervisor em Agenda → Exceções |
 | Antecedência mínima (2h) | a manhã de hoje some depois das 6h |
 | Teto por região | com `regiao` informada, um bairro cheio recusa mesmo com vaga no turno |
@@ -54,12 +55,12 @@ curl -H "Authorization: Bearer isk_..." \
 { "vagas": [
   { "dia": "2026-10-09", "turno": "tarde", "livres": 7, "inicioEm": "2026-10-09T16:00:00.000Z" },
   { "dia": "2026-10-10", "turno": "manha", "livres": 15, "inicioEm": "2026-10-10T11:00:00.000Z" },
-  { "dia": "2026-10-13", "turno": "manha", "livres": 15, "inicioEm": "2026-10-13T11:00:00.000Z" },
-  { "dia": "2026-10-13", "turno": "tarde", "livres": 15, "inicioEm": "2026-10-13T16:00:00.000Z" }
+  { "dia": "2026-10-10", "turno": "tarde", "livres": 15, "inicioEm": "2026-10-10T16:00:00.000Z" },
+  { "dia": "2026-10-13", "turno": "manha", "livres": 15, "inicioEm": "2026-10-13T11:00:00.000Z" }
 ] }
 ```
 
-Repare: 10/10 é sábado e só a manhã aparece; 11/10 é domingo e 12/10 é feriado
+Repare: 10/10 é sábado e tem manhã e tarde; 11/10 é domingo e 12/10 é feriado
 nacional, então nenhum dos dois entra.
 
 ```bash

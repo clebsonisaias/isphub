@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup } from "react-leaflet";
 import { AjustarLimites, BRASIL_CENTER, CamadaOsm } from "@/components/mapa/base";
-import { ROTULO_TURNO, TURNOS_AGENDA, diaBrHoje, inicioDaSemana, soManha, somarDias, type FilaItem, type Provedor, type TurnoAgenda } from "@isphub/shared";
+import { ROTULO_TURNO, TURNOS_AGENDA, diaBrHoje, inicioDaSemana, somarDias, type FilaItem, type Provedor, type TurnoAgenda } from "@isphub/shared";
 import { agendaApi, rotuloDiaAgenda, type ParadaAgenda } from "@/lib/agendaApi";
 import { AppShell } from "@/components/AppShell";
 import { AnimatedPage } from "@/components/AnimatedPage";
@@ -154,7 +154,8 @@ export function MapaPage() {
   const janelas = useMemo(() => {
     const segunda = inicioDaSemana(hoje);
     return Array.from({ length: 6 }, (_, i) => somarDias(segunda, i)).flatMap((dia) =>
-      TURNOS_AGENDA.filter((t) => !(t === "tarde" && soManha(dia))).map((t) => ({
+      // Segunda a sabado, os dois turnos (domingo fica de fora: o Array.from para no sabado).
+      TURNOS_AGENDA.map((t) => ({
         valor: `${dia}|${t}`,
         rotulo: `${dia === hoje ? "Hoje" : rotuloDiaAgenda(dia)} · ${ROTULO_TURNO[t]}`,
       })),
