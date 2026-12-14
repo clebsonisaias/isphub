@@ -2,6 +2,7 @@ import {
   capacidadeDerivada,
   dataDoDia,
   diaBrDe,
+  inicioDoDiaBr,
   diaDaSemana,
   feriadoNacional,
   HORA_INICIO_TURNO,
@@ -44,7 +45,7 @@ const OFFSET_BR_MIN = -180;
 
 // As funcoes de dia civil moram no shared (web e mobile usam as mesmas);
 // reexportadas aqui porque o resto da API e os testes sempre importaram daqui.
-export { diaBrDe, dataDoDia, somarDias, diaDaSemana };
+export { diaBrDe, dataDoDia, somarDias, diaDaSemana, inicioDoDiaBr };
 
 /** O turno brasileiro de um instante — usado pra reconciliar o que veio do SGP. */
 export function turnoBrDe(instante: Date): TurnoAgenda {
@@ -351,13 +352,20 @@ export async function lerConfig(): Promise<AgendaConfigDto> {
     vagasRetiradaDia: c.vagasRetiradaDia,
     autoAgendaAtiva: c.autoAgendaAtiva,
     autoAgendaMaxRodada: c.autoAgendaMaxRodada,
+    autoAgendaDesde: c.autoAgendaDesde ? diaBrDe(c.autoAgendaDesde) : null,
     vagasUrgenciaDia: c.vagasUrgenciaDia,
     vagasDomingo: c.vagasDomingo,
   };
 }
 
 export async function salvarConfig(patch: Partial<AgendaConfigDto>): Promise<AgendaConfigDto> {
-  await prisma.agendaConfig.upsert({ where: { id: "global" }, create: { id: "global", ...patch }, update: patch });
+  // O dia vira o instante do inicio do dia em Brasilia (00:00 -03:00).
+  const { autoAgendaDesde, ...resto } = patch;
+  const dados = {
+    ...resto,
+    ...(autoAgendaDesde !== undefined ? { autoAgendaDesde: autoAgendaDesde ? inicioDoDiaBr(autoAgendaDesde) : null } : {}),
+  };
+  await prisma.agendaConfig.upsert({ where: { id: "global" }, create: { id: "global", ...dados }, update: dados });
   return lerConfig();
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capacidadeDerivada, planejarRedistribuicao, type AgendaConfigDto } from "@isphub/shared";
+import { capacidadeDerivada, inicioDoDiaBr, planejarRedistribuicao, type AgendaConfigDto } from "@isphub/shared";
 import type { ExcecaoAgendaDto } from "@isphub/shared";
 import {
   chaveJanela,
@@ -677,5 +677,13 @@ describe("segunda a sabado o dia todo, domingo fechado (decisao de 13/12/2026)",
     const vagas = proximasVagas({ config, ocupacoes: new Map(), agora: AGORA, quantas: 20 });
     expect(vagas.some((v) => diaDaSemana(v.dia) === 0)).toBe(false);
     expect(vagas.some((v) => v.dia === SABADO && v.turno === "tarde")).toBe(true);
+  });
+});
+
+describe("inicioDoDiaBr", () => {
+  it("o dia comeca as 03:00 UTC (00:00 em Natal)", () => {
+    expect(inicioDoDiaBr("2026-12-14").toISOString()).toBe("2026-12-14T03:00:00.000Z");
+    expect(diaBrDe(inicioDoDiaBr("2026-12-14"))).toBe("2026-12-14");
+    expect(diaBrDe(new Date(inicioDoDiaBr("2026-12-14").getTime() - 1))).toBe("2026-12-13");
   });
 });

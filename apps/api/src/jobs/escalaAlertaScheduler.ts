@@ -53,6 +53,6 @@ export async function avisarEscaladosSemJornada(turno: TurnoAgenda, agora = new 
 export function startEscalaAlertaScheduler() {
   // 08:30 e 13:30 em Natal = 11:30 e 16:30 UTC; seg–sab.
   cron.schedule("30 11 * * 1-6", () => void avisarEscaladosSemJornada("manha").catch((e) => console.error("[escala-alerta] manha:", e)));
-  cron.schedule("30 16 * * 1-5", () => void avisarEscaladosSemJornada("tarde").catch((e) => console.error("[escala-alerta] tarde:", e)));
+  cron.schedule("30 16 * * 1-6", () => void avisarEscaladosSemJornada("tarde").catch((e) => console.error("[escala-alerta] tarde:", e)));
   console.log("[escala-alerta-scheduler] ativo (escalado sem jornada as 08:30 e 13:30 BR)");
 }

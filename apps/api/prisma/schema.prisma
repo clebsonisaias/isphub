@@ -2224,6 +2224,10 @@ model AgendaConfig {
   autoAgendaAtiva     Boolean @default(false)
   /// Teto de marcacoes por rodada do job — trava contra enxurrada se algo errar.
   autoAgendaMaxRodada Int     @default(20)
+  /// O job so marca OS cadastradas no SGP a partir deste instante (inicio do
+  /// dia em Brasilia). Nulo = todas. Liga o automatico sem engolir o atraso de
+  /// uma vez: o backlog segue pela planilha/lote. Decisao de 14/12/2026.
+  autoAgendaDesde     DateTime?
   /// Vagas por dia guardadas pra "sem conexao" que ainda nao chegou; liberadas
   /// pras demais OS na vespera. 0 = sem reserva.
   vagasUrgenciaDia    Int     @default(0)

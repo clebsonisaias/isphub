@@ -883,6 +883,7 @@ function LimitesDaAgenda({
   const [retiradaDia, setRetiradaDia] = useState<number | "">(config.vagasRetiradaDia ?? 0);
   const [autoAtiva, setAutoAtiva] = useState(config.autoAgendaAtiva ?? false);
   const [autoMax, setAutoMax] = useState<number | "">(config.autoAgendaMaxRodada ?? 20);
+  const [autoDesde, setAutoDesde] = useState<string>(config.autoAgendaDesde ?? "");
   const [urgenciaDia, setUrgenciaDia] = useState<number | "">(config.vagasUrgenciaDia ?? 0);
   const [domingo, setDomingo] = useState<number | "">(config.vagasDomingo ?? "");
   const [salvando, setSalvando] = useState(false);
@@ -908,6 +909,7 @@ function LimitesDaAgenda({
         vagasRetiradaDia: retiradaDia === "" ? 0 : Number(retiradaDia),
         autoAgendaAtiva: autoAtiva,
         autoAgendaMaxRodada: autoMax === "" ? 20 : Number(autoMax),
+        autoAgendaDesde: autoDesde === "" ? null : autoDesde,
         vagasUrgenciaDia: urgenciaDia === "" ? 0 : Number(urgenciaDia),
         vagasDomingo: domingo === "" ? null : Number(domingo),
       });
@@ -1022,6 +1024,16 @@ function LimitesDaAgenda({
               className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             />
             <span className="text-muted-foreground">Trava contra enxurrada se algo sair errado.</span>
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs">
+            <span className="font-medium text-foreground">Automático: só OS abertas a partir de</span>
+            <input
+              type="date"
+              value={autoDesde}
+              onChange={(e) => setAutoDesde(e.target.value)}
+              className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+            />
+            <span className="text-muted-foreground">Vazio = todas, inclusive as atrasadas. As anteriores seguem pela planilha ou pelo lote.</span>
           </label>
           <label className="flex flex-col gap-1.5 text-xs">
             <span className="font-medium text-foreground">Base da equipe (latitude)</span>

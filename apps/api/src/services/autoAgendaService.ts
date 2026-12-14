@@ -22,8 +22,14 @@ import { provedoresComOferta } from "./ofertaAgendaService.js";
  * (`shared/autoAgenda.ts`) e devolve. NAO grava e NAO atribui tecnico.
  */
 
-/** OS abertas/pendentes sem visita marcada, no formato do motor. */
-async function candidatas(): Promise<CandidataAuto[]> {
+/**
+ * OS abertas/pendentes sem visita marcada, no formato do motor.
+ *
+ * `desde`: so OS cadastradas no SGP a partir deste instante (o job com
+ * `autoAgendaDesde`). Sem `dataCadastro`, vale quando o ISPhub a viu
+ * (`criadoEm`) — o sync traz OS nova em ~2 min.
+ */
+async function candidatas(desde: Date | null = null): Promise<CandidataAuto[]> {
   // Com o robo de agendamento ligado, quem escolhe a data das OS agendaveis e
   // o CLIENTE: o agendador nao pode marcar por cima.
   const comOferta = (await provedoresComOferta()).map((p) => p.provedorId);
@@ -32,6 +38,9 @@ async function candidatas(): Promise<CandidataAuto[]> {
       where: {
         status: { in: ["aberta", "pendente"] },
         NOT: { provedorId: { in: comOferta }, tipoOs: { agendavel: true } },
+        ...(desde
+          ? { OR: [{ dataCadastro: { gte: desde } }, { dataCadastro: null, criadoEm: { gte: desde } }] }
+          : {}),
       },
       select: {
         provedorId: true,
@@ -99,8 +108,8 @@ async function candidatas(): Promise<CandidataAuto[]> {
     }));
 }
 
-export async function proporAgendaDoBanco(agora = new Date()): Promise<ResultadoAuto> {
-  const [lista, config] = await Promise.all([candidatas(), agenda.lerConfig()]);
+export async function proporAgendaDoBanco(agora = new Date(), opcoes: { desde?: Date | null } = {}): Promise<ResultadoAuto> {
+  const [lista, config] = await Promise.all([candidatas(opcoes.desde ?? null), agenda.lerConfig()]);
   const de = agenda.diaBrDe(agora);
   const ate = somarDias(de, config.horizonteDias);
   // Capacidade e global (todos os provedores juntos), lida sempre do AgendaConfig vigente.
@@ -257,7 +266,11 @@ export async function rodarAuto(agora = new Date()): Promise<RodadaAuto> {
   try {
     const config = await agenda.lerConfig();
     if (!config.autoAgendaAtiva) return (ultimaRodada = base);
-    const r = await proporAgendaDoBanco(agora);
+    // Com `autoAgendaDesde`, o atraso fica de fora ja na CANDIDATURA (e nao
+    // filtrado depois): senao o motor reservaria as primeiras vagas pras OS
+    // velhas e a nova so pegaria o que sobrasse delas.
+    const desde = config.autoAgendaDesde ? agenda.inicioDoDiaBr(config.autoAgendaDesde) : null;
+    const r = await proporAgendaDoBanco(agora, { desde });
     const propostas = r.propostas.filter((p) => p.fila === "normal").slice(0, config.autoAgendaMaxRodada ?? 20);
     const feito = await aplicarPropostas(propostas, ORIGEM_AUTO);
     return (ultimaRodada = {
