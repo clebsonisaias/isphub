@@ -646,3 +646,36 @@ describe("domingo de manha (decisao de 23/10/2026)", () => {
     expect(vagaDe({ dia: QUARTA, turno: "tarde", config, agora: QUARTA_7H }).capacidade).toBe(20);
   });
 });
+
+describe("segunda a sabado o dia todo, domingo fechado (decisao de 13/12/2026)", () => {
+  // A config que a migracao 20261214T000000_agenda_domingo_fechado grava.
+  const config = { ...CONFIG, vagasManha: 15, vagasTarde: 15, vagasDia: 30, diasAtendidos: [1, 2, 3, 4, 5, 6] };
+  const SABADO = "2026-12-19";
+  const DOMINGO = "2026-12-20";
+  const SEGUNDA = "2026-12-21";
+  const AGORA = new Date("2026-12-14T10:00:00.000Z"); // segunda 14/12, 07:00 em Natal
+
+  it("domingo nao abre turno nenhum", () => {
+    expect(diaDaSemana(DOMINGO)).toBe(0);
+    for (const turno of ["manha", "tarde"] as const) {
+      expect(vagaDe({ dia: DOMINGO, turno, config, agora: AGORA })).toMatchObject({ bloqueio: "dia_nao_atendido", livres: 0 });
+    }
+  });
+
+  it("sabado abre manha e tarde com 15 cada", () => {
+    expect(diaDaSemana(SABADO)).toBe(6);
+    expect(vagaDe({ dia: SABADO, turno: "manha", config, agora: AGORA })).toMatchObject({ bloqueio: null, livres: 15 });
+    expect(vagaDe({ dia: SABADO, turno: "tarde", config, agora: AGORA })).toMatchObject({ bloqueio: null, livres: 15 });
+  });
+
+  it("a 16a da manha e recusada; o dia fecha na 30a", () => {
+    expect(vagaDe({ dia: SEGUNDA, turno: "manha", config, ocupacao: ocupada(15), agora: AGORA })).toMatchObject({ bloqueio: "lotado" });
+    expect(vagaDe({ dia: SEGUNDA, turno: "tarde", config, ocupacao: ocupada(15), ocupadasDia: 30, agora: AGORA })).toMatchObject({ bloqueio: "dia_lotado" });
+  });
+
+  it("a grade pula o domingo", () => {
+    const vagas = proximasVagas({ config, ocupacoes: new Map(), agora: AGORA, quantas: 20 });
+    expect(vagas.some((v) => diaDaSemana(v.dia) === 0)).toBe(false);
+    expect(vagas.some((v) => v.dia === SABADO && v.turno === "tarde")).toBe(true);
+  });
+});
