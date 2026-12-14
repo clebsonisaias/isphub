@@ -135,6 +135,21 @@ async function main() {
   const s = await saudeDoAgendador();
   ok(s.ativa && !s.rodadaAtrasada && s.ultimaRodada?.marcadas === 1, "saude: ativa, rodada recente, ultima rodada registrada");
 
+  // 11) autoAgendaDesde: so OS cadastradas a partir do dia entram; o atraso fica de fora
+  await prisma.agendamento.deleteMany({});
+  await agenda.salvarConfig({ autoAgendaMaxRodada: 20 });
+  await prisma.ordemServico.updateMany({ data: { dataCadastro: new Date("2026-01-05T12:00:00.000Z") } });
+  await os("NOVA", { tipoOsId: tSem.id, contratoId: "c9", dataCadastro: new Date() });
+  await agenda.salvarConfig({ autoAgendaDesde: agenda.diaBrDe(new Date()) });
+  ok((await agenda.lerConfig()).autoAgendaDesde === agenda.diaBrDe(new Date()), "autoAgendaDesde salva e volta como o dia de Brasilia");
+  const so = await rodarAuto();
+  const soNovas = await prisma.agendamento.findMany({ select: { sgpOsId: true } });
+  ok(so.marcadas === 1 && soNovas.length === 1 && soNovas[0]!.sgpOsId === "NOVA", `com desde: so a OS nova: ${soNovas.map((m) => m.sgpOsId)}`);
+  const cheia = await proporAgendaDoBanco();
+  ok(cheia.propostas.some((p) => p.sgpOsId === "N2"), "a proposta do painel (sem desde) continua vendo o atraso");
+  await agenda.salvarConfig({ autoAgendaDesde: null });
+  ok((await agenda.lerConfig()).autoAgendaDesde === null, "limpar o desde volta a valer para todas");
+
   await prisma.$disconnect();
   if (falhas > 0) {
     console.error(`\n${falhas} verificacao(oes) falharam`);

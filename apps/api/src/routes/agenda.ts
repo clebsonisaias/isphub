@@ -408,6 +408,8 @@ adminAgendaRouter.put(
         // Chave do agendador automatico, teto por rodada e reserva de urgencia.
         autoAgendaAtiva: z.boolean(),
         autoAgendaMaxRodada: z.number().int().min(1).max(200),
+        // So OS cadastradas a partir deste dia (Brasilia); nulo = todas.
+        autoAgendaDesde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
         vagasUrgenciaDia: z.number().int().min(0).max(500),
         // Teto do domingo (so manha); nulo = teto normal do turno.
         vagasDomingo: z.number().int().min(0).max(500).nullable(),

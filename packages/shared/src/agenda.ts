@@ -62,6 +62,11 @@ export interface AgendaConfigDto {
   autoAgendaAtiva?: boolean;
   /** Teto de marcacoes que o job faz por rodada (trava contra enxurrada). */
   autoAgendaMaxRodada?: number;
+  /**
+   * `AAAA-MM-DD`: o job so marca OS cadastradas a partir deste dia (hora de
+   * Brasilia). Nulo = todas, inclusive o atraso.
+   */
+  autoAgendaDesde?: string | null;
   /** Vagas por dia guardadas pra "sem conexao"; liberadas na vespera. 0 = sem reserva. */
   vagasUrgenciaDia?: number;
   /** Teto do domingo (so de manha). Nulo = vale o teto normal do turno. */
@@ -174,6 +179,11 @@ const OFFSET_BR_MIN = -180;
 export function diaBrDe(instante: Date): string {
   const local = new Date(instante.getTime() + OFFSET_BR_MIN * 60_000);
   return local.toISOString().slice(0, 10);
+}
+
+/** O instante em que o dia `AAAA-MM-DD` comeca no Brasil (00:00 -03:00). */
+export function inicioDoDiaBr(dia: string): Date {
+  return new Date(dataDoDia(dia).getTime() - OFFSET_BR_MIN * 60_000);
 }
 
 /** O dia de hoje no Brasil, `AAAA-MM-DD`. */
