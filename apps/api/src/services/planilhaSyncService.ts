@@ -75,6 +75,14 @@ let ultimoHash = "";
 let ultimoAviso = "";
 let rodando = false;
 
+/**
+ * As linhas (consolidadas) do ultimo .xlsx lido, por provedor. E com elas que a
+ * escrita ISPhub -> planilha sabe o que a planilha ja tem (planilhaEscritaService).
+ * So em memoria: depois de reiniciar fica vazio ate o proximo envio.
+ */
+let leitura: { provedorId: string; linhas: LinhaPlanilha[]; quando: Date } | null = null;
+export const ultimaLeituraPlanilha = () => leitura;
+
 const vazia = (quando: Date, ativo: boolean): RodadaPlanilha => ({
   quando, ativo, pulada: null, lidas: 0,
   marcadas: [], desmarcadas: [], recusadas: [], conflitos: [], ignoradas: [], trava: null, erro: null,
@@ -289,6 +297,7 @@ export async function processarPlanilha(buf: Buffer, provedorNome: string, agora
     const abas = lerAbas(buf);
     const linhas = consolidarLinhas(linhasDaPlanilha(abas));
     r.lidas = linhas.length;
+    leitura = { provedorId: provedor.id, linhas, quando: agora };
     const oss = linhas.map((l) => l.os).filter((o): o is string => o != null);
 
     const [atuais, espelho] = await Promise.all([

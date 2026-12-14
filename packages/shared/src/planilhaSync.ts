@@ -163,6 +163,11 @@ export function decidirLinha(args: {
   if (!linha.turno) return { tipo: "ignorar", motivo: "turno inválido" };
 
   if (marcada && marcada.dia === linha.dia && marcada.turno === linha.turno) return { tipo: "nada" };
+  // A MESMA visita foi desmarcada no ISPhub e a linha ainda nao foi riscada (a
+  // escrita ISPhub -> planilha risca na proxima rodada): nao remarca de volta.
+  if (atual && atual.status === "cancelado" && atual.dia === linha.dia && atual.turno === linha.turno) {
+    return { tipo: "nada" };
+  }
   if (linha.dia < hoje) return { tipo: "ignorar", motivo: `data passada (${linha.dia})` };
   if (osAberta === false) return { tipo: "ignorar", motivo: "OS já fechada" };
 

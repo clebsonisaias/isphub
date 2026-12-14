@@ -68,6 +68,13 @@ const envSchema = z.object({
   PLANILHA_SYNC_EMAILS: z.string().optional(),
   /** Opcional: fixa o cliente OAuth (aud) do Apps Script aceito. */
   PLANILHA_SYNC_AUD: z.string().optional(),
+  /**
+   * ISPhub -> planilha (TEMPORARIO, ate a planilha sair de uso): o Apps Script
+   * pergunta `GET /api/planilha/pendencias` e escreve no .xlsx as marcacoes feitas
+   * no ISPhub. Ligado por padrao junto com o robo; "off" (ou "0"/"nao") desliga
+   * so a escrita — a leitura planilha -> ISPhub continua.
+   */
+  PLANILHA_ESCRITA: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
