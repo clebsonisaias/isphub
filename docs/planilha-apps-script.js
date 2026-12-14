@@ -2,7 +2,8 @@
  * Robô da planilha de agendamento <-> ISPhub (Google Apps Script).
  *
  * Roda 24/7 nos servidores do Google com a conta de quem edita a planilha.
- * A cada 1 min (função `rodar`):
+ * Na hora em que algo é marcado no ISPhub (doPost, se publicado como app da
+ * web) e, de segurança, a cada 5 min (função `rodar`):
  *   1. TEMPORÁRIO, até sair da planilha: pergunta ao ISPhub
  *      (GET /api/planilha/pendencias) o que foi marcado, remarcado ou desmarcado
  *      no ISPhub (painel, AtendAI, cliente, SGP, parceiro) e ainda não está na
@@ -47,6 +48,25 @@ function obterProp(chave) {
 }
 
 function rodar() {
+  // Uma rodada por vez: o aviso do ISPhub e o acionador podem chegar juntos.
+  // Quem chegar com outra rodando deixa recado e a que está rodando repete.
+  const trava = LockService.getScriptLock();
+  if (!trava.tryLock(1000)) {
+    PROP.setProperty('RODAR_DE_NOVO', '1');
+    return;
+  }
+  try {
+    for (let i = 0; i < 3; i++) {
+      PROP.deleteProperty('RODAR_DE_NOVO');
+      rodarUmaVez();
+      if (!PROP.getProperty('RODAR_DE_NOVO')) break;
+    }
+  } finally {
+    trava.releaseLock();
+  }
+}
+
+function rodarUmaVez() {
   let forcarEnvio = false;
   try {
     forcarEnvio = escreverNaPlanilha();
@@ -55,6 +75,44 @@ function rodar() {
     console.error('Escrita ISPhub -> planilha falhou: ' + (e && e.stack ? e.stack : e));
   }
   enviar(forcarEnvio);
+}
+
+/**
+ * Aviso na hora (TEMPORÁRIO): com o script publicado como "app da web"
+ * (Implantar > Nova implantação > App da Web, executar como "Eu", acesso
+ * "Qualquer pessoa"), o ISPhub chama esta URL assim que alguém marca, remarca
+ * ou desmarca, e a planilha é atualizada em menos de 1 minuto. O ISPhub fica
+ * sabendo a URL e o segredo pelos cabeçalhos que o script manda (`cabecalhos`).
+ */
+function doPost(e) {
+  let corpo = {};
+  try { corpo = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { /* corpo inválido */ }
+  if (!corpo.segredo || corpo.segredo !== PROP.getProperty('WEBHOOK_SEGREDO')) {
+    return ContentService.createTextOutput('{"ok":false}').setMimeType(ContentService.MimeType.JSON);
+  }
+  rodar();
+  return ContentService.createTextOutput('{"ok":true}').setMimeType(ContentService.MimeType.JSON);
+}
+
+function segredoDoWebhook() {
+  let s = PROP.getProperty('WEBHOOK_SEGREDO');
+  if (!s) {
+    s = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+    PROP.setProperty('WEBHOOK_SEGREDO', s);
+  }
+  return s;
+}
+
+/** Autenticação + (se publicado como app da web) onde o ISPhub deve avisar. */
+function cabecalhos() {
+  const h = { Authorization: autorizacao() };
+  let url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { /* não publicado */ }
+  if (url && /\/exec$/.test(url)) {
+    h['X-Planilha-Webhook'] = url;
+    h['X-Planilha-Segredo'] = segredoDoWebhook();
+  }
+  return h;
 }
 
 /**
@@ -91,13 +149,11 @@ function enviar(forcar) {
     bytes = arquivo.getBlob().getBytes();
   }
 
-  const authHeader = autorizacao();
-
   const r = UrlFetchApp.fetch(url, {
     method: 'post',
     contentType: 'application/octet-stream',
     payload: bytes,
-    headers: { Authorization: authHeader },
+    headers: cabecalhos(),
     muteHttpExceptions: true,
   });
 
@@ -120,9 +176,9 @@ function enviar(forcar) {
 
 function instalar() {
   desinstalar();
-  // Acionador a cada 1 minuto (o menor que o Google permite): a marcação feita no ISPhub cai na planilha em 1–2 min
-  ScriptApp.newTrigger('rodar').timeBased().everyMinutes(1).create();
-  console.log('Acionador de 1 em 1 minuto criado com sucesso.');
+  // Acionador a cada 5 min: rede de segurança. O normal é o ISPhub avisar na hora (doPost).
+  ScriptApp.newTrigger('rodar').timeBased().everyMinutes(5).create();
+  console.log('Acionador de 5 em 5 minutos criado com sucesso.');
   rodar();
 }
 
@@ -157,7 +213,7 @@ function escreverNaPlanilha() {
 
   const url = obterProp('ISPHUB_URL').replace(/\/receber\/?$/, '/pendencias');
   const r = UrlFetchApp.fetch(url, {
-    headers: { Authorization: autorizacao() },
+    headers: cabecalhos(),
     muteHttpExceptions: true,
   });
   if (r.getResponseCode() !== 200) {

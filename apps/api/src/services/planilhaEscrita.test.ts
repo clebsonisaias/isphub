@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decidirLinha, type LinhaPlanilha } from "@isphub/shared";
-import { pendenciasDaPlanilha, type MarcacaoParaPlanilha } from "./planilhaEscritaService.js";
+import { chavePendencias, deveAvisar, pendenciasDaPlanilha, type MarcacaoParaPlanilha } from "./planilhaEscritaService.js";
 
 const hoje = "2026-12-14";
 const linha = (o: Partial<LinhaPlanilha> = {}): LinhaPlanilha => ({
@@ -73,5 +73,22 @@ describe("ISPhub -> planilha: o que falta escrever", () => {
     expect(decidirLinha({ linha: linha(), atual, hoje, osAberta: true })).toEqual({ tipo: "nada" });
     // Em outra data, a planilha ainda pode marcar de novo.
     expect(decidirLinha({ linha: linha({ dia: "2026-12-18" }), atual, hoje, osAberta: true })).toEqual({ tipo: "marcar" });
+  });
+});
+
+describe("aviso na hora ao Apps Script", () => {
+  const p = (os: string) => ({ acao: "marcar" as const, os, aba: "reparo" as const, dia: "2026-12-16", turno: "manha" as const });
+
+  it("lista vazia nunca avisa", () => {
+    expect(deveAvisar("", null, 0)).toBe(false);
+  });
+
+  it("lista nova avisa; a mesma lista so de novo depois de 3 min", () => {
+    const chave = chavePendencias([p("1"), p("2")]);
+    expect(chave).toBe(chavePendencias([p("2"), p("1")]));
+    expect(deveAvisar(chave, null, 0)).toBe(true);
+    expect(deveAvisar(chave, { chave, em: 0 }, 60_000)).toBe(false);
+    expect(deveAvisar(chave, { chave, em: 0 }, 180_000)).toBe(true);
+    expect(deveAvisar(chavePendencias([p("3")]), { chave, em: 0 }, 1_000)).toBe(true);
   });
 });

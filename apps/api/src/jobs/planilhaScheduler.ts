@@ -1,4 +1,5 @@
 import cron from "node-cron";
+import { avisarSeTemPendencia } from "../services/planilhaEscritaService.js";
 import { rodarPlanilha } from "../services/planilhaSyncService.js";
 
 /**
@@ -17,5 +18,7 @@ export function startPlanilhaScheduler() {
       }
     });
   });
+  // ISPhub -> planilha (temporario): marcacao nova avisa o Apps Script em ate 15 s.
+  setInterval(() => void avisarSeTemPendencia(), 15_000).unref();
   console.log("[planilha-sync] ativo (a cada 15 min; só age com GOOGLE_SA_JSON, PLANILHA_SYNC_FILE_ID e PLANILHA_SYNC_PROVEDOR)");
 }

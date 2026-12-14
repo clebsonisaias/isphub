@@ -188,3 +188,68 @@ export async function pendenciasPlanilha(agora = new Date()): Promise<RespostaPe
     itens: pendenciasDaPlanilha(leitura.linhas, marcacoes, hoje),
   };
 }
+
+/**
+ * AVISO NA HORA. O Apps Script, publicado como "app da web", diz a sua URL (e
+ * um segredo) a cada pedido autenticado; o ISPhub guarda em memoria. Um tick a
+ * cada 15 s recalcula as pendencias e, quando aparece coisa nova, chama a URL:
+ * o script roda na hora em vez de esperar o acionador. Um tick (e nao um gancho
+ * em cada `agendamento.update`) pega qualquer caminho que mexa na agenda.
+ * Sem URL registrada (reiniciou, ou o script nao e app da web), so resta o
+ * acionador do script — nada quebra.
+ */
+let webhook: { url: string; segredo: string } | null = null;
+let ultimoAviso: { chave: string; em: number } | null = null;
+let avisando = false;
+
+/** Quanto tempo esperar antes de avisar de novo pela MESMA lista (o script pode ter falhado). */
+const REAVISO_MS = 3 * 60_000;
+
+export function registrarWebhook(url: string | undefined, segredo: string | undefined): void {
+  if (!url || !segredo || segredo.length < 16) return;
+  // So URL de app da web do Apps Script: quem pode registrar ja e o script autenticado,
+  // mas isto impede que o servidor vire um "chame qualquer URL".
+  if (!/^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec$/.test(url)) return;
+  if (webhook?.url !== url || webhook.segredo !== segredo) {
+    webhook = { url, segredo };
+    console.log("[planilha-escrita] app da web do Apps Script registrado");
+  }
+}
+
+/** A lista de pendencias vira uma chave: mesma lista = mesmo aviso. */
+export const chavePendencias = (itens: PendenciaPlanilha[]) =>
+  itens.map((i) => `${i.acao}:${i.os}:${i.dia}:${i.turno}`).sort().join("|");
+
+/** Decide se avisa. Pura, para teste. */
+export function deveAvisar(chave: string, ultimo: { chave: string; em: number } | null, agora: number): boolean {
+  if (!chave) return false;
+  if (!ultimo || ultimo.chave !== chave) return true;
+  return agora - ultimo.em >= REAVISO_MS;
+}
+
+export async function avisarSeTemPendencia(agora = new Date()): Promise<void> {
+  if (!webhook || avisando) return;
+  avisando = true;
+  try {
+    const r = await pendenciasPlanilha(agora);
+    if (!r.ligada || r.precisaPlanilha) return;
+    const chave = chavePendencias(r.itens);
+    if (!deveAvisar(chave, ultimoAviso, agora.getTime())) return;
+    ultimoAviso = { chave, em: agora.getTime() };
+    const alvo = webhook;
+    // Sem esperar: o script leva 20–40 s (converte o .xlsx) e responde por redirect.
+    void fetch(alvo.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ segredo: alvo.segredo, pendencias: r.itens.length }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(90_000),
+    })
+      .then((res) => console.log(`[planilha-escrita] aviso ao script: ${r.itens.length} pendência(s), HTTP ${res.status}`))
+      .catch((e) => console.warn("[planilha-escrita] aviso ao script falhou:", e instanceof Error ? e.message : e));
+  } catch (e) {
+    console.warn("[planilha-escrita] tick falhou:", e instanceof Error ? e.message : e);
+  } finally {
+    avisando = false;
+  }
+}

@@ -4,7 +4,7 @@ import rateLimit from "express-rate-limit";
 import { env } from "../config/env.js";
 import { verificarIdTokenGoogle } from "../lib/googleIdToken.js";
 import { asyncHandler } from "../middleware/errorHandler.js";
-import { pendenciasPlanilha } from "../services/planilhaEscritaService.js";
+import { pendenciasPlanilha, registrarWebhook } from "../services/planilhaEscritaService.js";
 import { agendarPlanilha, resumoRodada, ultimaRodadaPlanilha } from "../services/planilhaSyncService.js";
 
 /**
@@ -52,8 +52,13 @@ async function autorizarAppsScript(req: Request, res: Response): Promise<boolean
     autorizado = !!id && emails.includes(id.email) && (!env.PLANILHA_SYNC_AUD || id.aud === env.PLANILHA_SYNC_AUD);
     if (id && !autorizado) console.warn(`[planilha-sync] identidade recusada: ${id.email} (aud ${id.aud})`);
   }
-  if (!autorizado) res.status(401).json({ error: "não autorizado" });
-  return autorizado;
+  if (!autorizado) {
+    res.status(401).json({ error: "não autorizado" });
+    return false;
+  }
+  // O script publicado como app da web diz onde chamar para escrever na hora.
+  registrarWebhook(req.header("x-planilha-webhook"), req.header("x-planilha-segredo"));
+  return true;
 }
 
 /**
