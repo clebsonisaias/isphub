@@ -41,6 +41,9 @@ const PROP = PropertiesService.getScriptProperties();
 const CONFIG_PADRAO = {
   FILE_ID: '1S4xjdOFJb3xeb3SVgyCbvSO9DlF17huA',
   ISPHUB_URL: 'https://api.isphub.net.br/api/planilha/receber',
+  // URL /exec do app da web (Implantar > Gerenciar implantações). ScriptApp.getService().getUrl()
+  // devolve a URL /dev fora do app da web, que o ISPhub não aceita.
+  WEBHOOK_URL: 'https://script.google.com/macros/s/AKfycbwVFDM4zJiMSyEnX9nrvcNxcWvnBSiG0vVo7vycbukbdTMESHGn3ioHb8nLrOqP88EGOw/exec',
 };
 
 function obterProp(chave) {
@@ -106,13 +109,28 @@ function segredoDoWebhook() {
 /** Autenticação + (se publicado como app da web) onde o ISPhub deve avisar. */
 function cabecalhos() {
   const h = { Authorization: autorizacao() };
-  let url = '';
-  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { /* não publicado */ }
+  const url = obterProp('WEBHOOK_URL') || '';
   if (url && /\/exec$/.test(url)) {
     h['X-Planilha-Webhook'] = url;
     h['X-Planilha-Segredo'] = segredoDoWebhook();
   }
   return h;
+}
+
+/**
+ * Chamada ao ISPhub com até 3 tentativas: o UrlFetch do Google às vezes falha
+ * com "Erro de DNS" no domínio da API (visto em 13/12/2026) e passa na seguinte.
+ */
+function buscarIsphub(url, opcoes) {
+  for (let i = 1; ; i++) {
+    try {
+      return UrlFetchApp.fetch(url, opcoes);
+    } catch (e) {
+      if (i >= 3) throw e;
+      console.warn('ISPhub fora (tentativa ' + i + '): ' + e);
+      Utilities.sleep(3000 * i);
+    }
+  }
 }
 
 /**
@@ -149,7 +167,7 @@ function enviar(forcar) {
     bytes = arquivo.getBlob().getBytes();
   }
 
-  const r = UrlFetchApp.fetch(url, {
+  const r = buscarIsphub(url, {
     method: 'post',
     contentType: 'application/octet-stream',
     payload: bytes,
@@ -212,7 +230,7 @@ function escreverNaPlanilha() {
   if (String(PROP.getProperty('ESCREVER_NA_PLANILHA') || '').toLowerCase() === 'nao') return false;
 
   const url = obterProp('ISPHUB_URL').replace(/\/receber\/?$/, '/pendencias');
-  const r = UrlFetchApp.fetch(url, {
+  const r = buscarIsphub(url, {
     headers: cabecalhos(),
     muteHttpExceptions: true,
   });
@@ -224,18 +242,26 @@ function escreverNaPlanilha() {
   if (corpo.precisaPlanilha) return true;
   if (!corpo.ligada || !corpo.itens || corpo.itens.length === 0) return false;
 
+  editarPlanilha(function (planilha) { return aplicarPendencias(planilha, corpo.itens); }, 'Planilha atualizada pelo ISPhub');
+  return false;
+}
+
+/**
+ * Edita o .xlsx: `editar(planilha)` recebe a planilha aberta e devolve a lista
+ * do que mudou (vazia = não grava nada).
+ */
+function editarPlanilha(editar, rotulo) {
   const fileId = obterProp('FILE_ID');
   const arquivo = DriveApp.getFileById(fileId);
   if (arquivo.getMimeType() === MimeType.GOOGLE_SHEETS) {
     // Se um dia virar Google Planilhas nativo, edita direto, sem converter.
-    const feitos = aplicarPendencias(SpreadsheetApp.openById(fileId), corpo.itens);
-    console.log('Planilha (nativa) atualizada: ' + feitos.join(', '));
-    return false;
+    const feitos = editar(SpreadsheetApp.openById(fileId));
+    if (feitos.length) console.log(rotulo + ': ' + feitos.join(', '));
+    return;
   }
 
   const versaoAntes = arquivo.getLastUpdated().getTime();
-  const token = ScriptApp.getOAuthToken();
-  const auth = { Authorization: 'Bearer ' + token };
+  const auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
 
   // 1. Cópia convertida para Google Planilhas.
   const copia = UrlFetchApp.fetch(DRIVE_API + fileId + '/copy?supportsAllDrives=true', {
@@ -250,10 +276,10 @@ function escreverNaPlanilha() {
 
   try {
     // 2. Edita.
-    const feitos = aplicarPendencias(SpreadsheetApp.openById(tempId), corpo.itens);
+    const feitos = editar(SpreadsheetApp.openById(tempId));
     if (feitos.length === 0) {
-      console.log('Pendências do ISPhub já estavam na planilha.');
-      return false;
+      console.log(rotulo + ': nada a mudar.');
+      return;
     }
     SpreadsheetApp.flush();
 
@@ -268,7 +294,7 @@ function escreverNaPlanilha() {
     //    próxima rodada tenta de novo, já com a edição da pessoa.
     if (DriveApp.getFileById(fileId).getLastUpdated().getTime() !== versaoAntes) {
       console.warn('Planilha mudou durante a escrita; fica para a próxima rodada.');
-      return false;
+      return;
     }
 
     // 5. Grava por cima do original (mesmo arquivo, mesmo link).
@@ -277,13 +303,44 @@ function escreverNaPlanilha() {
       { method: 'patch', contentType: MIME_XLSX, payload: xlsx.getContent(), headers: auth, muteHttpExceptions: true },
     );
     if (up.getResponseCode() !== 200) throw new Error('não consegui gravar o .xlsx: ' + up.getContentText());
-    console.log('Planilha atualizada pelo ISPhub: ' + feitos.join(', '));
-    return false;
+    console.log(rotulo + ': ' + feitos.join(', '));
   } finally {
     UrlFetchApp.fetch(DRIVE_API + tempId + '?supportsAllDrives=true', {
       method: 'delete', headers: auth, muteHttpExceptions: true,
     });
   }
+}
+
+/**
+ * Uma vez (13/12/2026): as 1as linhas escritas pelo ISPhub saíram com hora nas
+ * datas (o "Alerta de Concentração" não as contava) e telefone como número.
+ * Deixa data sem hora e telefone no formato da planilha.
+ */
+function corrigirLinhasDoISPhub() {
+  editarPlanilha(function (planilha) {
+    const tz = planilha.getSpreadsheetTimeZone();
+    const feitos = [];
+    [ABA.instalacao, ABA.reparo].forEach(function (nome) {
+      const a = lerAba(planilha, nome);
+      const valores = a.aba.getDataRange().getValues();
+      a.linhas.forEach(function (l) {
+        if (String(l.obs || '').indexOf('ISPhub') < 0) return;
+        const linha = valores[l.linha - 1];
+        [a.c.registro, a.c.dia].forEach(function (col) {
+          const v = col >= 0 ? linha[col] : null;
+          if (v instanceof Date && Utilities.formatDate(v, tz, 'HH:mm') !== '00:00') {
+            a.aba.getRange(l.linha, col + 1).setValue(Utilities.parseDate(Utilities.formatDate(v, tz, 'yyyy-MM-dd'), tz, 'yyyy-MM-dd'));
+            feitos.push('OS ' + l.os + ' data');
+          }
+        });
+        if (a.c.telefone >= 0 && typeof linha[a.c.telefone] === 'number') {
+          a.aba.getRange(l.linha, a.c.telefone + 1).setNumberFormat('@').setValue(telefoneBr(linha[a.c.telefone]));
+          feitos.push('OS ' + l.os + ' telefone');
+        }
+      });
+    });
+    return feitos;
+  }, 'Linhas do ISPhub corrigidas');
 }
 
 function normalizar(v) {
@@ -341,10 +398,12 @@ function lerAba(planilha, nome) {
   return { aba: aba, c: c, linhas: linhas, ultima: ultima + 1 };
 }
 
-/** Data ao meio-dia: fuso diferente entre script e planilha não troca o dia. */
-function dataDe(iso) {
-  const p = iso.split('-').map(Number);
-  return new Date(p[0], p[1] - 1, p[2], 12);
+/** "84981235673" -> "(84) 98123-5673", como as atendentes escrevem. Outra coisa fica como veio. */
+function telefoneBr(v) {
+  const d = String(v == null ? '' : v).replace(/\D/g, '');
+  if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return String(v == null ? '' : v);
 }
 
 const TURNO = { manha: 'Manhã', tarde: 'Tarde' };
@@ -353,6 +412,9 @@ const TURNO = { manha: 'Manhã', tarde: 'Tarde' };
 function aplicarPendencias(planilha, itens) {
   const abas = { instalacao: lerAba(planilha, ABA.instalacao), reparo: lerAba(planilha, ABA.reparo) };
   const feitos = [];
+  // Meia-noite no fuso DA PLANILHA: com hora, o "Alerta de Concentração" (COUNTIFS) não conta a linha.
+  const tz = planilha.getSpreadsheetTimeZone();
+  const dataDe = function (iso) { return Utilities.parseDate(iso, tz, 'yyyy-MM-dd'); };
 
   // Linha ativa mais recente da OS em qualquer aba (a mesma regra do robô de leitura).
   const ativaDe = function (os) {
@@ -405,7 +467,8 @@ function aplicarPendencias(planilha, itens) {
     set(a, n, a.c.registro, dataDe(it.registro || it.dia));
     set(a, n, a.c.atendente, it.atendente || 'ISPhub');
     set(a, n, a.c.cliente, it.cliente || '');
-    set(a, n, a.c.telefone, it.telefone || '');
+    if (a.c.telefone >= 0) a.aba.getRange(n, a.c.telefone + 1).setNumberFormat('@');
+    set(a, n, a.c.telefone, telefoneBr(it.telefone));
     set(a, n, a.c.bairro, it.bairro || '');
     set(a, n, a.c.endereco, it.endereco || '');
     set(a, n, a.c.dia, dataDe(it.dia));
