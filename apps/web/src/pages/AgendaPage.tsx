@@ -985,7 +985,7 @@ function LimitesDaAgenda({
               className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
             />
             <span className="text-muted-foreground">
-              Domingo só tem a manhã. Vazio = vale o limite normal do turno. Para fechar o domingo, desmarque "dom" nos dias atendidos.
+              Só vale se "dom" estiver marcado nos dias atendidos (desde 13/12 o domingo fica fechado). Domingo só tem a manhã. Vazio = vale o limite normal do turno.
             </span>
           </label>
           <label className="flex flex-col gap-1.5 text-xs">

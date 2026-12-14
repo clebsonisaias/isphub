@@ -208,7 +208,8 @@ export function diaDaSemana(dia: string): number {
 export const SABADO_DIA_TODO_DESDE = "2026-12-16";
 
 /**
- * O dia atende, mas so de manha: domingo sempre (plantao); sabado so antes de
+ * O dia atende, mas so de manha: domingo (plantao, so quando o gestor marca
+ * "dom" nos dias atendidos; fechado por padrao desde 13/12/2026); sabado so antes de
  * `SABADO_DIA_TODO_DESDE`. Fonte unica pro servidor e pras telas.
  */
 export function soManha(dia: string): boolean {
