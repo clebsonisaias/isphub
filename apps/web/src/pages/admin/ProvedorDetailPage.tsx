@@ -1023,7 +1023,7 @@ function ChaveParceiroCard({ provedorId }: { provedorId: string }) {
           <CardDescription>
             Um sistema do provedor (ERP, CRM, bot) consulta as vagas e marca a visita aqui, com uma chave{" "}
             <code className="text-xs">isk_…</code> no cabeçalho <code className="text-xs">Authorization: Bearer</code>.
-            A mesma regra da agenda vale para ele: 15 por turno, sábado só de manhã, feriado não oferece.
+            A mesma regra da agenda vale para ele: 15 por turno, segunda a sábado o dia todo, domingo e feriado não oferecem.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -1109,7 +1109,7 @@ curl -H "Authorization: Bearer isk_..." "${base}/vagas?regiao=Macaíba&quantas=6
 curl -X POST -H "Authorization: Bearer isk_..." -H "Content-Type: application/json" \\
   -d '{"sgpOsId":"12345","dia":"2026-10-10","turno":"manha","regiao":"Macaíba","marcadoPor":"Maria"}' \\
   ${base}/marcar
-# 201 marcou · 409 não coube (a mensagem diz por quê: lotado, sábado só manhã, feriado…)`}
+# 201 marcou · 409 não coube (a mensagem diz por quê: lotado, domingo, feriado…)`}
           </pre>
         </CardContent>
       </Card>

@@ -94,8 +94,8 @@ tags:
       Provedores → "API de agendamento" (ou "Ligar agendamento" na aba AtendAI).
       O escopo vem da chave: cada chave pertence a um provedor e só vê as OS dele.
       Limite de 120 req/min por IP. Regras aplicadas pelo servidor: capacidade
-      por turno (15), teto do dia, teto por região, sábado só manhã, feriados
-      nacionais calculados e exceções de calendário.
+      por turno (15), teto do dia, teto por região, segunda a sábado o dia
+      todo, domingo nunca, feriados nacionais calculados e exceções de calendário.
 
 paths:
   /api/parceiro/v1/agenda/vagas:

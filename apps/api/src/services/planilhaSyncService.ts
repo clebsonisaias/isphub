@@ -30,7 +30,7 @@ import { atribuirTecnico } from "./writebackService.js";
  * Robo planilha -> ISPhub (ponte ate a planilha parar de ser usada).
  *
  * Decide cada linha com `decidirLinha` (shared) e grava pelo MESMO
- * `agenda.marcar()` de todo mundo — teto, feriado e sabado-so-manha valem
+ * `agenda.marcar()` de todo mundo — teto, feriado e domingo fechado valem
  * igual. Nao usa chave de parceiro: "Ligar agendamento" no painel nao o derruba.
  *
  * O .xlsx chega por dois caminhos, que caem no mesmo `processarPlanilha`:

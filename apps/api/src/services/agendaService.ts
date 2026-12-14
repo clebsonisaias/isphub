@@ -8,7 +8,7 @@ import {
   mapSgpOsStatus,
   OS_STATUS_ABERTOS,
   regiaoCasaComMunicipio,
-  soManha,
+  eDomingo,
   somarDias,
   TURNOS_AGENDA,
   turnoDaHora,
@@ -98,10 +98,7 @@ export function vagaDe(args: {
 }): VagaTurno {
   const { dia, turno, config, agora, excecao } = args;
   const ocupacao = args.ocupacao ?? VAZIA;
-  // Domingo tem teto proprio (vagasDomingo, padrao 4): e plantao, nao dia cheio.
-  const capFixa = capacidadeDe(turno, config);
-  const capDoDia = diaDaSemana(dia) === 0 && config.vagasDomingo != null ? Math.min(capFixa, config.vagasDomingo) : capFixa;
-  const capacidade = capacidadeDerivada(capDoDia, args.escalados, config.vagasPorTecnico);
+  const capacidade = capacidadeDerivada(capacidadeDe(turno, config), args.escalados, config.vagasPorTecnico);
   const pelaEscala = config.vagasPorTecnico != null && args.escalados != null;
   const ocupadasDia = args.ocupadasDia ?? ocupacao.total;
 
@@ -119,14 +116,10 @@ export function vagaDe(args: {
   if (feriado) {
     bloqueio = "feriado";
     motivoBloqueio = feriado;
-  } else if (!liberadoNaMao && !config.diasAtendidos.includes(diaDaSemana(dia))) {
+  } else if (!liberadoNaMao && (eDomingo(dia) || !config.diasAtendidos.includes(diaDaSemana(dia)))) {
+    // Domingo nunca tem visita, mesmo que alguem marque "dom" na config; seg a
+    // sab atendem manha e tarde. So um mutirao cadastrado (`atende: true`) abre.
     bloqueio = "dia_nao_atendido";
-  } else if (!liberadoNaMao && turno === "tarde" && soManha(dia)) {
-    // Domingo so tem a saida da manha; sabado tambem, ate SABADO_DIA_TODO_DESDE
-    // (a partir de 16/12/2026 o sabado atende o dia todo).
-    // Fica atras de `liberadoNaMao` pelo mesmo motivo dos outros: um mutirao
-    // cadastrado com `atende: true` abre a tarde tambem.
-    bloqueio = "turno_nao_atendido";
   } else if (pelaEscala && capacidade === 0) {
     // A escala do dia existe e ninguem esta neste turno: nao e "lotado", e
     // "sem equipe" — a atendente precisa saber que escalar alguem abre a vaga.
@@ -352,11 +345,12 @@ export async function lerConfig(): Promise<AgendaConfigDto> {
     autoAgendaAtiva: c.autoAgendaAtiva,
     autoAgendaMaxRodada: c.autoAgendaMaxRodada,
     vagasUrgenciaDia: c.vagasUrgenciaDia,
-    vagasDomingo: c.vagasDomingo,
   };
 }
 
 export async function salvarConfig(patch: Partial<AgendaConfigDto>): Promise<AgendaConfigDto> {
+  // Domingo nunca atende: tira o 0 mesmo que chegue de um cliente antigo.
+  if (patch.diasAtendidos) patch = { ...patch, diasAtendidos: patch.diasAtendidos.filter((d) => d !== 0) };
   await prisma.agendaConfig.upsert({ where: { id: "global" }, create: { id: "global", ...patch }, update: patch });
   return lerConfig();
 }
@@ -864,8 +858,6 @@ export function motivoRecusa(bloqueio: BloqueioVaga): string {
       return "Limite da regiao atingido neste turno — escolha outro dia ou turno.";
     case "dia_nao_atendido":
       return "Nao ha atendimento neste dia da semana.";
-    case "turno_nao_atendido":
-      return "Este dia so tem atendimento de manha — escolha a manha ou outro dia.";
     case "sem_equipe":
       return "Ninguem escalado neste turno — escale alguem ou escolha outro dia.";
     case "feriado":

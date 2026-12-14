@@ -873,7 +873,8 @@ function LimitesDaAgenda({
   const [tarde, setTarde] = useState(config.vagasTarde);
   const [dia, setDia] = useState<number | "">(config.vagasDia ?? "");
   const [regiao, setRegiao] = useState<number | "">(config.tetoRegiao ?? "");
-  const [dias, setDias] = useState<number[]>(config.diasAtendidos);
+  // Domingo nunca atende: nem aparece pra marcar.
+  const [dias, setDias] = useState<number[]>(config.diasAtendidos.filter((d) => d !== 0));
   const [antecedencia, setAntecedencia] = useState(config.antecedenciaMin);
   const [horizonte, setHorizonte] = useState(config.horizonteDias);
   const [remarcacoes, setRemarcacoes] = useState(config.remarcacoesMaxCliente);
@@ -884,7 +885,6 @@ function LimitesDaAgenda({
   const [autoAtiva, setAutoAtiva] = useState(config.autoAgendaAtiva ?? false);
   const [autoMax, setAutoMax] = useState<number | "">(config.autoAgendaMaxRodada ?? 20);
   const [urgenciaDia, setUrgenciaDia] = useState<number | "">(config.vagasUrgenciaDia ?? 0);
-  const [domingo, setDomingo] = useState<number | "">(config.vagasDomingo ?? "");
   const [salvando, setSalvando] = useState(false);
 
   const nomesDias = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -909,7 +909,6 @@ function LimitesDaAgenda({
         autoAgendaAtiva: autoAtiva,
         autoAgendaMaxRodada: autoMax === "" ? 20 : Number(autoMax),
         vagasUrgenciaDia: urgenciaDia === "" ? 0 : Number(urgenciaDia),
-        vagasDomingo: domingo === "" ? null : Number(domingo),
       });
     } finally {
       setSalvando(false);
@@ -972,20 +971,6 @@ function LimitesDaAgenda({
             />
             <span className="text-muted-foreground">
               Parte do que o dia comporta guardada para retirada de kit — não é vaga extra. 0 = a retirada só usa a sobra.
-            </span>
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs">
-            <span className="font-medium text-foreground">Domingo: limite de visitas</span>
-            <input
-              type="number"
-              min={0}
-              max={500}
-              value={domingo}
-              onChange={(e) => setDomingo(e.target.value === "" ? "" : Number(e.target.value))}
-              className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
-            />
-            <span className="text-muted-foreground">
-              Domingo só tem a manhã. Vazio = vale o limite normal do turno. Para fechar o domingo, desmarque "dom" nos dias atendidos.
             </span>
           </label>
           <label className="flex flex-col gap-1.5 text-xs">
@@ -1093,6 +1078,7 @@ function LimitesDaAgenda({
             <span className="font-medium text-foreground">Dias atendidos</span>
             <div className="flex flex-wrap gap-1">
               {nomesDias.map((nome, i) => {
+                if (i === 0) return null;
                 const marcado = dias.includes(i);
                 return (
                   <button
@@ -1107,7 +1093,7 @@ function LimitesDaAgenda({
                 );
               })}
             </div>
-            <span className="text-muted-foreground">Dia desmarcado não é ofertado nem com a agenda vazia.</span>
+            <span className="text-muted-foreground">Segunda a sábado, manhã e tarde. Domingo não tem visita. Dia desmarcado não é ofertado nem com a agenda vazia.</span>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -1517,7 +1503,7 @@ function PainelQuinzena({ hoje, aoFechar }: { hoje: string; aoFechar: () => void
   for (const v of data?.vagas ?? []) porDia.set(v.dia, { ...porDia.get(v.dia), [v.turno]: v });
 
   const situacao = (v?: VagaTurno) => {
-    if (!v || ["feriado", "dia_nao_atendido", "turno_nao_atendido"].includes(v.bloqueio ?? "")) {
+    if (!v || ["feriado", "dia_nao_atendido"].includes(v.bloqueio ?? "")) {
       return { texto: v?.bloqueio === "feriado" ? "Feriado" : "Sem atendimento", cls: "text-muted-foreground" };
     }
     if (v.ocupadas > v.capacidade) return { texto: "Acima da capacidade", cls: "font-semibold text-destructive" };

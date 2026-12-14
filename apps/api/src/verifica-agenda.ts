@@ -33,10 +33,10 @@ async function main() {
   await agenda.salvarConfig({ vagasManha: 3, vagasTarde: 3, vagasDia: null, tetoRegiao: 2, antecedenciaMin: 0 });
 
   const hoje = agenda.diaBrDe(new Date());
-  // Um dia com os DOIS turnos: domingo nao atende, sabado so tem a manha, e
-  // feriado nacional fecha o dia (12/10 ja pegou este script).
+  // Um dia com os DOIS turnos: domingo nao atende (seg a sab tem manha e
+  // tarde), e feriado nacional fecha o dia (12/10 ja pegou este script).
   const comDoisTurnos = (d: string): string =>
-    [0, 6].includes(agenda.diaDaSemana(d)) || feriadoNacional(d) ? comDoisTurnos(agenda.somarDias(d, 1)) : d;
+    agenda.diaDaSemana(d) === 0 || feriadoNacional(d) ? comDoisTurnos(agenda.somarDias(d, 1)) : d;
   const diaUtil = comDoisTurnos(agenda.somarDias(hoje, 3)); // longe da antecedencia
 
   // 1) marca ate lotar

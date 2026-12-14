@@ -44,7 +44,7 @@ export interface AgendaConfigDto {
   vagasDia: number | null;
   /** Teto por regiao dentro do turno. Nulo = sem teto regional. */
   tetoRegiao: number | null;
-  /** Dias da semana atendidos, 0=domingo … 6=sabado. */
+  /** Dias da semana atendidos, 1=segunda … 6=sabado. Domingo (0) nunca atende. */
   diasAtendidos: number[];
   horizonteDias: number;
   /** Antecedencia minima, em minutos, entre agora e o inicio do turno ofertado. */
@@ -64,8 +64,6 @@ export interface AgendaConfigDto {
   autoAgendaMaxRodada?: number;
   /** Vagas por dia guardadas pra "sem conexao"; liberadas na vespera. 0 = sem reserva. */
   vagasUrgenciaDia?: number;
-  /** Teto do domingo (so de manha). Nulo = vale o teto normal do turno. */
-  vagasDomingo?: number | null;
 }
 
 /** Abrangência do feriado/exceção: nacional/estadual fecham tudo; municipal fecha só o município. */
@@ -98,8 +96,6 @@ export type BloqueioVaga =
   | "dia_lotado"
   | "regiao"
   | "dia_nao_atendido"
-  /** O dia atende, mas nao neste turno — sabado a tarde. */
-  | "turno_nao_atendido"
   /** A escala do dia existe e ninguem esta escalado neste turno. */
   | "sem_equipe"
   | "feriado"
@@ -202,19 +198,18 @@ export function diaDaSemana(dia: string): number {
 }
 
 /**
- * Primeiro dia em que o sabado passa a ter a tarde tambem (15 + 15, teto do
- * dia de 30). Antes disso o sabado fechava ao meio-dia, como o domingo.
+ * Visita tecnica e de segunda a sabado, o dia todo (manha e tarde, sabado
+ * inclusive). Domingo NUNCA tem visita, seja qual for `diasAtendidos` — decisao
+ * do usuario em 13/12/2026. So uma excecao de calendario com `atende: true`
+ * (mutirao cadastrado a mao pra aquela data) abre um domingo.
+ * Fonte unica pro servidor e pras telas.
  */
-export const SABADO_DIA_TODO_DESDE = "2026-12-16";
-
-/**
- * O dia atende, mas so de manha: domingo sempre (plantao); sabado so antes de
- * `SABADO_DIA_TODO_DESDE`. Fonte unica pro servidor e pras telas.
- */
-export function soManha(dia: string): boolean {
-  const semana = diaDaSemana(dia);
-  return semana === 0 || (semana === 6 && dia < SABADO_DIA_TODO_DESDE);
+export function eDomingo(dia: string): boolean {
+  return diaDaSemana(dia) === 0;
 }
+
+/** Dias que podem ser atendidos: seg (1) a sab (6). Domingo (0) fica de fora. */
+export const DIAS_COM_VISITA = [1, 2, 3, 4, 5, 6] as const;
 
 const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
