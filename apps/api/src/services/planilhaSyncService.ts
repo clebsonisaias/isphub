@@ -343,7 +343,7 @@ export async function processarPlanilha(buf: Buffer, provedorNome: string, agora
     for (const a of acoes) {
       const os = a.linha.os!;
       if (a.tipo === "desmarcar") {
-        await agenda.cancelar(a.id!);
+        await agenda.cancelar(a.id!, { origem: ORIGEM_PLANILHA });
         void agenda.limparNoSgp(a.id!);
         r.desmarcadas.push(os);
         continue;
