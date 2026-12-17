@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import {
   OBSERVACAO_PLANILHA,
   ORIGEM_PLANILHA,
@@ -82,6 +83,55 @@ let rodando = false;
  */
 let leitura: { provedorId: string; linhas: LinhaPlanilha[]; quando: Date } | null = null;
 export const ultimaLeituraPlanilha = () => leitura;
+
+export interface AbaEstruturaPlanilha {
+  nome: string;
+  totalLinhas: number;
+  cabecalho: string[];
+  amostra: string[][];
+}
+
+export interface EstruturaPlanilha {
+  capturadaEm: string;
+  tamanhoBytes: number;
+  arquivoSalvo: string | null;
+  abas: AbaEstruturaPlanilha[];
+}
+
+let estrutura: EstruturaPlanilha | null = null;
+export const ultimaEstruturaPlanilha = () => estrutura;
+
+const celulaTxt = (v: Celula | undefined) => (v == null ? "" : String(v).trim().slice(0, 120));
+
+/**
+ * Persiste uma copia do ultimo .xlsx recebido e guarda a estrutura completa de
+ * todas as abas/cabecalhos em memoria para auditoria e migracao definitiva.
+ */
+export function registrarCapturaPlanilha(buf: Buffer, agora = new Date()): EstruturaPlanilha {
+  let arquivoSalvo: string | null = "/tmp/ultima-planilha.xlsx";
+  try {
+    writeFileSync(arquivoSalvo, buf);
+  } catch {
+    arquivoSalvo = null;
+  }
+  const abasMap = lerAbas(buf);
+  const abas: AbaEstruturaPlanilha[] = [];
+  for (const [nome, linhas] of abasMap) {
+    const naoVazias = linhas.filter((l) => l && l.some((c) => c != null && String(c).trim() !== ""));
+    const iCab = naoVazias.findIndex((l) => l.some((c) => norm(c) === "n os" || norm(c) === "tecnicos" || norm(c) === "atendentes"));
+    const idxCab = iCab >= 0 ? iCab : 0;
+    const cabecalho = (naoVazias[idxCab] ?? []).map(celulaTxt);
+    const amostra = naoVazias.slice(idxCab + 1, idxCab + 6).map((l) => l.map(celulaTxt));
+    abas.push({ nome, totalLinhas: naoVazias.length, cabecalho, amostra });
+  }
+  estrutura = {
+    capturadaEm: agora.toISOString(),
+    tamanhoBytes: buf.length,
+    arquivoSalvo,
+    abas,
+  };
+  return estrutura;
+}
 
 const vazia = (quando: Date, ativo: boolean): RodadaPlanilha => ({
   quando, ativo, pulada: null, lidas: 0,
@@ -295,6 +345,7 @@ export async function processarPlanilha(buf: Buffer, provedorNome: string, agora
     if (!provedor) throw new Error(`provedor "${provedorNome}" não existe no ISPhub`);
 
     const abas = lerAbas(buf);
+    if (!estrutura) registrarCapturaPlanilha(buf, agora);
     const linhas = consolidarLinhas(linhasDaPlanilha(abas));
     r.lidas = linhas.length;
     leitura = { provedorId: provedor.id, linhas, quando: agora };
@@ -410,6 +461,11 @@ let pendente: { buf: Buffer; provedor: string } | null = null;
  * a planilha mais nova ja contem tudo).
  */
 export function agendarPlanilha(buf: Buffer, provedorNome: string): "processando" | "na_fila" {
+  try {
+    registrarCapturaPlanilha(buf);
+  } catch (e) {
+    console.warn("[planilha-sync] falha ao registrar captura:", e instanceof Error ? e.message : e);
+  }
   if (rodando) {
     pendente = { buf, provedor: provedorNome };
     return "na_fila";
